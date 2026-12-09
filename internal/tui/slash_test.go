@@ -103,6 +103,51 @@ func TestSlashMenuFiltersAndNavigates(t *testing.T) {
 	}
 }
 
+// TestSlashMenuDismissalKeepsViewWithinWindow verifies that dismissing the menu
+// also removes its rows from the rendered view: the layout gives the menu's rows
+// back to the transcript, so the view must stay exactly the window height
+// instead of overflowing it. The menu must likewise stop being drawn when tab
+// moves focus to the transcript while it is open.
+func TestSlashMenuDismissalKeepsViewWithinWindow(t *testing.T) {
+	m := newTestModel()
+	m = typeRunes(m, "/")
+	viewportWithMenu := m.activeSession().viewport.Height
+	menuRows := m.slashMenuHeight()
+	if menuRows == 0 {
+		t.Fatal("typing / did not open the menu")
+	}
+
+	m, _ = upd(m, tea.KeyMsg{Type: tea.KeyEsc})
+	if m.slashMenuOpen() {
+		t.Fatal("esc did not dismiss the menu")
+	}
+	// The dismissed menu's rows go back to the transcript.
+	if got, want := m.activeSession().viewport.Height, viewportWithMenu+menuRows; got != want {
+		t.Errorf("transcript height after esc = %d, want %d", got, want)
+	}
+
+	// The view must stay exactly the window height: a dismissed menu must not
+	// still be drawn above the composer, or the screen overflows.
+	plain := ansiEscape.ReplaceAllString(m.View(), "")
+	if lines := strings.Split(plain, "\n"); len(lines) != m.height {
+		t.Errorf("view has %d rows after esc, want the window height %d", len(lines), m.height)
+	}
+	if strings.Contains(plain, "/clear") {
+		t.Error("dismissed menu is still rendered above the composer")
+	}
+
+	// Tab moves focus to the transcript, hiding the menu; the view must still
+	// fit the window.
+	m = typeRunes(m, "c") // reopens the menu filtered to /clear
+	if !m.slashMenuOpen() {
+		t.Fatal("typing after esc did not reopen the menu")
+	}
+	m, _ = upd(m, tea.KeyMsg{Type: tea.KeyTab})
+	if lines := strings.Split(ansiEscape.ReplaceAllString(m.View(), ""), "\n"); len(lines) != m.height {
+		t.Errorf("view has %d rows after tab, want the window height %d", len(lines), m.height)
+	}
+}
+
 // TestSlashMenuRunsCommands verifies enter runs the highlighted command, not
 // the raw text: /new opens a tab, /clear wipes the history, and /quit quits.
 func TestSlashMenuRunsCommands(t *testing.T) {

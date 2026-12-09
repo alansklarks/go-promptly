@@ -251,10 +251,14 @@ func (m Model) renderBody() string {
 // input surface: the highlighted entry carries the accent sliver on the left
 // while every row shares the input background.
 func (m Model) renderSlashMenu() string {
-	matches := m.filteredSlashCommands()
-	if len(matches) == 0 {
+	// Draw the menu only while it is open: the same predicate the layout uses
+	// to reserve its rows. Deciding from the filter alone would keep drawing
+	// the menu after esc dismisses it (or while the transcript has focus),
+	// making the view taller than the window.
+	if !m.slashMenuOpen() {
 		return ""
 	}
+	matches := m.filteredSlashCommands()
 
 	cursor := m.slash.cursor
 	if cursor < 0 {
