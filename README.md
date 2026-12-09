@@ -4,13 +4,11 @@ A Bubble Tea terminal chat client that streams tokens from an
 OpenAI-compatible backend, renders tool calls, and keeps the full
 conversation history.
 
-<table>
-  <tr>
-    <td align="center"><img src="screenshots/main-chat.png" alt="Main chat" width="32%"></td>
-    <td align="center"><img src="screenshots/slash-command-menu.png" alt="Slash-command menu opened from the composer with /" width="32%"></td>
-    <td align="center"><img src="screenshots/command-palette.png" alt="Command palette opened with ctrl+p" width="32%"></td>
-  </tr>
-</table>
+<p align="center">
+  <img src="screenshots/main-chat.png" width="30%" alt="Main chat" />
+  <img src="screenshots/slash-command-menu.png" width="30%" alt="Slash-command menu opened from the composer with /" />
+  <img src="screenshots/command-palette.png" width="30%" alt="Command palette opened with ctrl+p" />
+</p>
 
 ## Layout
 
