@@ -1,8 +1,16 @@
-# go-promptly chat
+# go-promptly
 
 A Bubble Tea terminal chat client that streams tokens from an
 OpenAI-compatible backend, renders tool calls, and keeps the full
 conversation history.
+
+<table>
+  <tr>
+    <td align="center"><img src="screenshots/main-chat.png" alt="Main chat" width="32%"></td>
+    <td align="center"><img src="screenshots/slash-command-menu.png" alt="Slash-command menu opened from the composer with /" width="32%"></td>
+    <td align="center"><img src="screenshots/command-palette.png" alt="Command palette opened with ctrl+p" width="32%"></td>
+  </tr>
+</table>
 
 ## Layout
 
@@ -55,9 +63,9 @@ to filter it, use `↑/↓` to choose, and press enter to run the highlighted
 command (esc dismisses the menu). Commands: `/clear` (wipe history), `/new`
 (open a tab), `/close` (close the current tab), and `/quit`.
 
-## FastAPI integration
+## API integration
 
-The `llm.Client` interface is the seam. When the FastAPI endpoint exists,
+The `llm.Client` interface is the seam. When the API endpoint exists,
 either point `-api` at it if it speaks the OpenAI chat-completions wire
 format (SSE `data:` chunks with `choices[0].delta`), or add a new client
 in `internal/llm` that implements:
