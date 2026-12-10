@@ -208,9 +208,9 @@ func (m Model) handlePaletteKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 }
 
 // renderPaletteDialog renders the command palette's content: the search line
-// at the top, the filtered command list, and a key-hint footer. The dialog has
-// no border; its content carries padding for breathing room. The returned block
-// is centered over the screen by overlayPalette.
+// at the top and the filtered command list below it. The dialog has no border;
+// its content carries padding for breathing room. The returned block is centered
+// over the screen by overlayPalette.
 func (m Model) renderPaletteDialog() string {
 	// The inner width is the space available to the content; the box adds two
 	// columns of horizontal padding on each side, so its total width stays
@@ -264,10 +264,9 @@ func (m Model) renderPaletteDialog() string {
 		}
 	}
 
-	hint := styleMuted.Render("↑/↓ move · enter run · esc close")
 	// A blank row separates the search line from the command list now that the
 	// old underline rule is gone.
-	content := strings.Join(append([]string{searchLine, ""}, rows...), "\n") + "\n" + hint
+	content := strings.Join(append([]string{searchLine, ""}, rows...), "\n")
 
 	box := lipgloss.NewStyle().
 		Background(colorBg).
