@@ -338,6 +338,113 @@ func TestLandingViewSlashCommandsStillWork(t *testing.T) {
 	}
 }
 
+// TestLandingSlashMenuOverlaysBanner verifies the slash menu opens over the
+// banner instead of pushing it up: the view keeps exactly the window height
+// whether the menu is closed or open, so nothing shifts, the banner is covered
+// by the menu, the menu's entries are drawn, and the banner stays centred on
+// the screen horizontally.
+func TestLandingSlashMenuOverlaysBanner(t *testing.T) {
+	for _, width := range []int{40, 80, 120} {
+		m := newTestModelSized(width)
+		closed := strings.Split(ansiEscape.ReplaceAllString(m.View(), ""), "\n")
+		if len(closed) != m.height {
+			t.Fatalf("width %d: closed landing view has %d rows, want the window height %d", width, len(closed), m.height)
+		}
+
+		for _, filter := range []string{"/", "/c", "/q"} {
+			// A fresh model per filter: the textarea's value is shared between
+			// model copies (bubbles keeps it in a slice), so typing into one
+			// copy leaks into the base model otherwise.
+			m := newTestModelSized(width)
+			open := typeRunes(m, filter)
+			if !open.slashMenuOpen() {
+				t.Fatalf("width %d: filter %q did not open the slash menu", width, filter)
+			}
+			plain := ansiEscape.ReplaceAllString(open.View(), "")
+			lines := strings.Split(plain, "\n")
+
+			// The view must not shift: the menu overlays the banner, so the
+			// landing view is exactly as tall as it is with the menu closed.
+			if len(lines) != m.height {
+				t.Errorf("width %d: filter %q: landing view has %d rows with the menu open, want %d", width, filter, len(lines), m.height)
+			}
+
+			// The menu is drawn over the banner's bottom rows: every matching
+			// entry appears, the banner's bottom row is covered by the menu,
+			// and the banner's top rows stay visible above it — the banner is
+			// never replaced or made to disappear.
+			for _, cmd := range open.filteredSlashCommands() {
+				if !strings.Contains(plain, cmd.name) {
+					t.Errorf("width %d: filter %q: menu entry %q missing from the view", width, filter, cmd.name)
+				}
+			}
+			bannerArt := strings.Split(landingBanner, "\n")
+			rendered := make(map[string]bool)
+			for _, line := range lines {
+				rendered[strings.TrimSpace(line)] = true
+			}
+			if !rendered[strings.TrimSpace(bannerArt[0])] {
+				t.Errorf("width %d: filter %q: the banner's top row disappeared while the menu is open", width, filter)
+			}
+			if rendered[strings.TrimSpace(bannerArt[len(bannerArt)-1])] {
+				t.Errorf("width %d: filter %q: the banner's bottom row should be covered by the menu", width, filter)
+			}
+
+			// The banner keeps its horizontal centre: every banner row that
+			// stays visible starts at the same column whether the menu is
+			// closed or open. The title zone centres each row group by its
+			// own width (see landingTitleBlock); centring the zone as one
+			// block sized to the menu band would push the banner off-centre.
+			menuRows := min(len(open.filteredSlashCommands()), slashMenuVisibleRows)
+			cover := min(len(bannerArt), menuRows)
+			leadBy := func(lines []string) map[string]int {
+				leads := make(map[string]int, len(lines))
+				for _, line := range lines {
+					key := strings.TrimSpace(line)
+					if _, ok := leads[key]; !ok {
+						leads[key] = lipgloss.Width(line) - lipgloss.Width(strings.TrimLeft(line, " "))
+					}
+				}
+				return leads
+			}
+			closedLeads, openLeads := leadBy(closed), leadBy(lines)
+			for i := 0; i < len(bannerArt)-cover; i++ {
+				key := strings.TrimSpace(bannerArt[i])
+				want, ok := closedLeads[key]
+				if !ok {
+					t.Fatalf("width %d: filter %q: banner row %d missing from the closed view", width, filter, i)
+				}
+				got, ok := openLeads[key]
+				if !ok {
+					t.Errorf("width %d: filter %q: banner row %d disappeared while the menu is open", width, filter, i)
+					continue
+				}
+				if got != want {
+					t.Errorf("width %d: filter %q: banner row %d starts at column %d with the menu open, want %d (its column with the menu closed)", width, filter, i, got, want)
+				}
+			}
+
+			// The legend keeps its place: it sits the same distance from the
+			// bottom of the view whether the menu is closed or open. The
+			// separator between the title block and the composer is kept in
+			// both states — painted with the composer band colour while the
+			// menu is open, so the menu sits flush against the composer — so
+			// the centred block is always the same height and nothing moves.
+			legendRow := func(lines []string) int {
+				for i := len(lines) - 1; i >= 0; i-- {
+					if strings.Contains(lines[i], "ctrl+p commands") {
+						return i
+					}
+				}
+				return -1
+			}
+			if got, want := legendRow(lines), legendRow(closed); got != want {
+				t.Errorf("width %d: filter %q: legend row = %d with the menu open, want %d", width, filter, got, want)
+			}
+		}
+	}
+}
+
 // TestLandingViewPaletteWorks verifies the command palette opens over the
 // landing view: ctrl+p draws the dialog centred on top of it.
 func TestLandingViewPaletteWorks(t *testing.T) {

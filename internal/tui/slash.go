@@ -123,7 +123,7 @@ func (m Model) filteredSlashCommands() []slashCommand {
 // slashMenuOpen reports whether the menu is currently shown: the composer has
 // focus, the menu has not been dismissed with esc, and the filter matches at
 // least one command. It is view-agnostic: the menu works on the landing view
-// too, where it sits directly above the composer.
+// too, where it opens over the banner (see landingTitleBlock).
 func (m Model) slashMenuOpen() bool {
 	if !m.focusInput || m.slash.dismissed {
 		return false

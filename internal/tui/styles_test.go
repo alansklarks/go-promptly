@@ -193,10 +193,10 @@ func TestHelpStylesKeysAndDescriptions(t *testing.T) {
 
 	withColorProfile(t, termenv.ANSI256, func() {
 		out := newTestModel().renderHelp(200)
-		if !strings.Contains(out, styleHelpKey.Render("enter")) {
+		if !strings.Contains(out, styleHelpKey.Render("ctrl+p")) {
 			t.Errorf("help does not style the command white: %q", out)
 		}
-		if !strings.Contains(out, styleHelpDesc.Render("send")) {
+		if !strings.Contains(out, styleHelpDesc.Render("commands")) {
 			t.Errorf("help does not style the description darker: %q", out)
 		}
 	})

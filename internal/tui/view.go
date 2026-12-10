@@ -254,12 +254,13 @@ func (m Model) renderBody() string {
 	return styleBody.Render(lipgloss.JoinVertical(lipgloss.Left, parts...))
 }
 
-// renderSlashMenu draws the slash-command menu that opens above the composer.
-// It reuses the composer's band, accent and padding so it reads as part of the
-// input surface: the highlighted entry carries the accent sliver on the left
-// while every row shares the input background. width is the band width the menu
-// is drawn at: the chat layout passes the body width, the landing view the
-// landing composer band width.
+// renderSlashMenu draws the slash-command menu: above the composer in the chat
+// layout, and over the banner on the landing view (where it replaces the
+// banner's rows, see landingTitleBlock). It reuses the composer's band, accent
+// and padding so it reads as part of the input surface: the highlighted entry
+// carries the accent sliver on the left while every row shares the input
+// background. width is the band width the menu is drawn at: the chat layout
+// passes the body width, the landing view the landing composer band width.
 func (m Model) renderSlashMenu(width int) string {
 	// Draw the menu only while it is open: the same predicate the layout uses
 	// to reserve its rows. Deciding from the filter alone would keep drawing
@@ -346,20 +347,12 @@ func (m Model) renderStatus() string {
 	}
 }
 
-// renderHelp builds the key hints that fit within maxWidth. Hints are added
-// left to right and the first one that would overflow is dropped, so the
-// footer never wraps onto a second line.
+// renderHelp builds the key hints that fit within maxWidth. Only the command
+// palette hint is shown; the hint is dropped entirely when maxWidth cannot
+// hold it, so the footer never wraps onto a second line.
 func (m Model) renderHelp(maxWidth int) string {
 	keys := []struct{ key, desc string }{
-		{"enter", "send"},
-		{"alt+enter", "newline"},
-		{"tab", "focus"},
-		{"ctrl+t", "new tab"},
 		{"ctrl+p", "commands"},
-		{"ctrl+left/right", "tabs"},
-		{"pgup/pgdn", "scroll"},
-		{"esc", "input"},
-		{"ctrl+c", "quit"},
 	}
 	parts := make([]string, 0, len(keys))
 	for _, k := range keys {

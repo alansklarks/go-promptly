@@ -40,24 +40,24 @@ func (m Model) landingComposerBandWidth() int {
 	return min(landingTextareaWidth+composerAccentWidth, m.width)
 }
 
-// renderLanding draws the landing view: the two-colour banner, the slash menu
-// (when open) directly above the composer, and the key-hint legend, the whole
-// block centred on the screen. It is the app's first view, shown until the user
-// submits their first prompt.
+// renderLanding draws the landing view: the two-colour banner, the composer,
+// and the key-hint legend, the whole block centred on the screen. It is the
+// app's first view, shown until the user submits their first prompt.
+//
+// The slash menu opens over the banner rather than stacking above it (see
+// landingTitleBlock), so the view's height — and every row's position — stays
+// fixed whether the menu is open or closed. While the menu is open it sits
+// flush against the composer: the separator between the title block (which
+// carries the menu) and the composer is painted with the composer band colour
+// instead of the app background, so the menu band and the composer band read
+// as one surface, as they do in the chat layout (renderBody).
 func (m Model) renderLanding() string {
 	bandWidth := m.landingComposerBandWidth()
 
-	// The menu and the composer form a single block: when the menu is open it
-	// sits directly above the composer, flush, as in the chat layout.
-	composer := strings.Split(m.renderComposer(bandWidth), "\n")
-	if menu := m.renderSlashMenu(bandWidth); menu != "" {
-		composer = append(strings.Split(menu, "\n"), composer...)
-	}
-
 	blocks := make([][]string, 0, 3)
 	for _, block := range [][]string{
-		renderBannerLines(),
-		composer,
+		m.landingTitleBlock(bandWidth),
+		strings.Split(m.renderComposer(bandWidth), "\n"),
 		m.renderLegend(),
 	} {
 		if len(block) > 0 {
@@ -70,11 +70,26 @@ func (m Model) renderLanding() string {
 	// or unstyled row shows the terminal's own default background, which need
 	// not match the app's, and would read as a broken band around the centred
 	// blocks.
+	//
+	// While the slash menu is open the separator between the title block (which
+	// carries the menu) and the composer is painted with the composer band
+	// colour instead of the app background, so the menu band and the composer
+	// band read as one surface — as they do above the composer in the chat
+	// layout. The separator row is kept in both states, so the centred block is
+	// always the same height and no row moves when the menu opens or closes.
 	blank := lipgloss.NewStyle().Background(colorBg).Render(strings.Repeat(" ", m.width))
+	menuSeparator := blank
+	if m.slashMenuOpen() {
+		menuSeparator = centerBlock([]string{renderBand("", colorInputBg, bandWidth)}, m.width)[0]
+	}
 	var lines []string
 	for i, block := range blocks {
 		if i > 0 {
-			lines = append(lines, blank)
+			if i == 1 {
+				lines = append(lines, menuSeparator)
+			} else {
+				lines = append(lines, blank)
+			}
 		}
 		lines = append(lines, centerBlock(block, m.width)...)
 	}
@@ -91,6 +106,35 @@ func (m Model) renderLanding() string {
 		padded = append(padded, blank)
 	}
 	return paintBackground(strings.Join(padded, "\n"), colorBg)
+}
+
+// landingTitleBlock is the landing view's title zone: the banner, or — while the
+// slash menu is open — the banner with the menu drawn over its bottom rows. The
+// menu covers exactly as many banner rows as it has entries and the banner's top
+// rows stay visible above it, so the banner never disappears; the zone is always
+// exactly as tall as the banner, so the view never shifts when the menu opens or
+// closes. The rows it returns are already centred on the screen.
+//
+// Each row group is centred by its own width: the banner by the width of its
+// art, the menu band by the composer's band width. Centring the zone as a single
+// block would size it to its widest row — the menu band on wide screens — and
+// push the banner off-centre every time the menu opens; centring each group
+// separately keeps the banner pinned to the screen's centre line whether the
+// menu is open or closed, while the menu band still lines up with the composer
+// band beneath it.
+func (m Model) landingTitleBlock(bandWidth int) []string {
+	banner := renderBannerLines()
+	menu := m.renderSlashMenu(bandWidth)
+	if menu == "" {
+		return centerBlock(banner, m.width)
+	}
+	menuLines := strings.Split(menu, "\n")
+	// The menu is drawn over the banner's bottom rows: the banner's top rows
+	// stay visible above it. Each group is centred by its own width before the
+	// two are combined (see the doc comment).
+	cover := min(len(banner), len(menuLines))
+	title := centerBlock(banner, m.width)
+	return append(title[:len(title)-cover], centerBlock(menuLines, m.width)...)
 }
 
 // renderBannerLines colours the banner in two tones: the "go-" half in the user
