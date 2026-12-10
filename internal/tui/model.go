@@ -54,6 +54,11 @@ type Model struct {
 
 	focusInput bool
 
+	// landing is true until the user submits their first prompt. While it is
+	// set, View renders the landing view (banner + composer + key hints,
+	// centred on screen) instead of the chat layout.
+	landing bool
+
 	// palette is the command palette dialog state (opened with ctrl+p).
 	palette paletteState
 
@@ -113,6 +118,7 @@ func New(client llm.Client, convo *chat.Conversation) Model {
 		input:      ta,
 		spinner:    sp,
 		focusInput: true,
+		landing:    true,
 	}
 	m.ctx, m.cancel = context.WithCancel(context.Background())
 	m.sessions[0].ctx, m.sessions[0].cancel = context.WithCancel(m.ctx)
@@ -214,8 +220,14 @@ func (m *Model) resize() {
 	}
 	// The textarea fills the composer band to the right of the accent, which
 	// renderInput draws separately. SetWidth counts the textarea's own
-	// horizontal padding, so only the accent column is subtracted here.
-	m.input.SetWidth(max(1, w-composerAccentWidth))
+	// horizontal padding, so only the accent column is subtracted here. The
+	// landing view is the exception: it draws the composer centred under the
+	// logo at the landing width, capped to the terminal so it never overflows.
+	if m.landing {
+		m.input.SetWidth(max(1, m.landingComposerBandWidth()-composerAccentWidth))
+	} else {
+		m.input.SetWidth(max(1, w-composerAccentWidth))
+	}
 	// SetHeight sets the editable viewport height; the base style's vertical
 	// padding adds the surrounding blank rows, so the band is taller than this.
 	m.input.SetHeight(composerTextHeight)

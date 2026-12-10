@@ -67,7 +67,7 @@ func TestComposerBandHasNoUnstyledGaps(t *testing.T) {
 // starts in the first column, with no composer background visible to its left,
 // and that the input band starts immediately after the accent.
 func TestComposerAccentIsFlushLeft(t *testing.T) {
-	m := newTestModel()
+	m := newTestModelInChat()
 	plain := regexp.MustCompile("\x1b\\[[0-9;]*m").ReplaceAllString(m.renderInput(), "")
 	for i, line := range strings.Split(plain, "\n") {
 		if !strings.HasPrefix(line, "▌ ") {
@@ -238,7 +238,7 @@ func TestTranscriptHasVerticalPadding(t *testing.T) {
 // response, rather than being pinned to the bottom of the chat. The footer
 // keeps its own status spinner at the bottom-left of the app.
 func TestStreamingIndicatorUnderLatestMessage(t *testing.T) {
-	m := newTestModel()
+	m := newTestModelInChat()
 	m.activeSession().convo.Add(chat.Message{Role: chat.RoleAssistant, Blocks: []chat.Block{
 		chat.TextBlock{Text: "a streamed reply"},
 	}})

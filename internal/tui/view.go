@@ -42,14 +42,22 @@ func (m Model) View() string {
 		return "\n  starting…"
 	}
 
-	// The tab strip is flush against the top edge; everything below it is
-	// inset by styleBody so its contents keep clear of the terminal edges.
-	// Each band is padded to its full width so joining them cannot expose the
-	// terminal's default background.
-	view := lipgloss.JoinVertical(lipgloss.Left,
-		m.renderTabs(),
-		m.renderBody(),
-	)
+	// Before the first prompt the landing view takes over the whole screen:
+	// the two-colour banner, the composer and the key hints, centred.
+	// Afterwards the chat layout renders instead.
+	var view string
+	if m.landing {
+		view = m.renderLanding()
+	} else {
+		// The tab strip is flush against the top edge; everything below it is
+		// inset by styleBody so its contents keep clear of the terminal edges.
+		// Each band is padded to its full width so joining them cannot expose the
+		// terminal's default background.
+		view = lipgloss.JoinVertical(lipgloss.Left,
+			m.renderTabs(),
+			m.renderBody(),
+		)
+	}
 	if m.palette.open {
 		view = m.overlayPalette(view)
 	}
@@ -234,7 +242,7 @@ func (m Model) renderFooter(width int) string {
 func (m Model) renderBody() string {
 	w := m.bodyInnerWidth()
 	parts := []string{renderBand(m.activeSession().viewport.View(), colorBg, w)}
-	if menu := m.renderSlashMenu(); menu != "" {
+	if menu := m.renderSlashMenu(m.bodyInnerWidth()); menu != "" {
 		parts = append(parts, menu)
 	}
 	parts = append(parts,
@@ -249,8 +257,10 @@ func (m Model) renderBody() string {
 // renderSlashMenu draws the slash-command menu that opens above the composer.
 // It reuses the composer's band, accent and padding so it reads as part of the
 // input surface: the highlighted entry carries the accent sliver on the left
-// while every row shares the input background.
-func (m Model) renderSlashMenu() string {
+// while every row shares the input background. width is the band width the menu
+// is drawn at: the chat layout passes the body width, the landing view the
+// landing composer band width.
+func (m Model) renderSlashMenu(width int) string {
 	// Draw the menu only while it is open: the same predicate the layout uses
 	// to reserve its rows. Deciding from the filter alone would keep drawing
 	// the menu after esc dismisses it (or while the transcript has focus),
@@ -293,10 +303,14 @@ func (m Model) renderSlashMenu() string {
 				descStyle.Render("  "+cmd.description)+pad)
 		rows = append(rows, line)
 	}
-	return renderBand(strings.Join(rows, "\n"), colorInputBg, m.bodyInnerWidth())
+	return renderBand(strings.Join(rows, "\n"), colorInputBg, width)
 }
 
-func (m Model) renderInput() string {
+// renderComposer draws the composer at the given total band width: the left
+// accent glyph column, the textarea's lines banded in the composer colour, and
+// the band painted edge to edge. The chat layout and the landing view share it,
+// so the composer looks identical in both; only the width differs.
+func (m Model) renderComposer(bandWidth int) string {
 	// The accent sits flush against the composer band: its cell carries the
 	// band colour so only the glyph itself is visible, with no black column
 	// between the accent and the textarea.
@@ -311,7 +325,12 @@ func (m Model) renderInput() string {
 	for i, line := range lines {
 		lines[i] = lead + styleComposerBand.Render(line)
 	}
-	return renderBand(strings.Join(lines, "\n"), colorInputBg, m.bodyInnerWidth())
+	return renderBand(strings.Join(lines, "\n"), colorInputBg, bandWidth)
+}
+
+// renderInput draws the chat layout's composer, filling the body width.
+func (m Model) renderInput() string {
+	return m.renderComposer(m.bodyInnerWidth())
 }
 
 func (m Model) renderStatus() string {

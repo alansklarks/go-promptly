@@ -221,7 +221,7 @@ func TestPaletteDialogIsCentered(t *testing.T) {
 // dialog over the chat rather than replacing the rows behind it: the chat
 // content in the rows the dialog covers stays visible outside the dialog.
 func TestPaletteDialogFloatsOverChat(t *testing.T) {
-	m := newTestModel()
+	m := newTestModelInChat()
 	// Seed the transcript so the rows behind the dialog have content.
 	for i := range 40 {
 		m.activeSession().convo.Add(chat.Message{Role: chat.RoleUser, Blocks: []chat.Block{

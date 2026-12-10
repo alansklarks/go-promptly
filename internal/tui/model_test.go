@@ -67,8 +67,24 @@ func pump(t *testing.T, m Model, start tea.Cmd) Model {
 }
 
 func newTestModel() Model {
+	return newTestModelSized(80)
+}
+
+// newTestModelSized returns a test model sized to the given terminal width.
+func newTestModelSized(width int) Model {
 	m := New(llm.NewMock(0), chat.NewConversation("be helpful"))
-	m, _ = upd(m, tea.WindowSizeMsg{Width: 80, Height: 24})
+	m, _ = upd(m, tea.WindowSizeMsg{Width: width, Height: 24})
+	return m
+}
+
+// newTestModelInChat returns a model that has left the landing view: the first
+// prompt has been submitted, so the chat layout (tabs, transcript, composer,
+// footer) is what View renders. Tests of chat-layout behaviour start here
+// because the landing view is the app's initial screen.
+func newTestModelInChat() Model {
+	m := newTestModel()
+	m.landing = false
+	m.resize()
 	return m
 }
 

@@ -63,6 +63,15 @@ var (
 			Background(colorBg).
 			Padding(0, 1)
 
+	// styleBannerUser and styleBannerAssistant colour the two halves of the
+	// landing banner: "go-" in the user colour and "promptly" in the assistant
+	// colour. The split column is landingBannerSplit.
+	styleBannerUser = lipgloss.NewStyle().
+			Foreground(colorUser)
+
+	styleBannerAssistant = lipgloss.NewStyle().
+				Foreground(colorAssistant)
+
 	// styleBody insets the area below the tab strip so its contents do not
 	// touch the terminal edges. It has no visible frame; it just paints the
 	// black app background across the full width. The top inset is zero so the

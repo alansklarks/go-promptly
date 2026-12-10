@@ -15,7 +15,7 @@ import (
 // transcript rows instead of pushing the layout past the window.
 func TestSlashMenuOpensAboveComposer(t *testing.T) {
 	withColorProfile(t, termenv.ANSI256, func() {
-		m := newTestModel()
+		m := newTestModelInChat()
 		viewportHeight := m.activeSession().viewport.Height
 
 		m = typeRunes(m, "/")
@@ -68,7 +68,7 @@ func TestSlashMenuOpensAboveComposer(t *testing.T) {
 // name is typed, up/down move the selection, and esc dismisses it until the
 // text changes again.
 func TestSlashMenuFiltersAndNavigates(t *testing.T) {
-	m := newTestModel()
+	m := newTestModelInChat()
 	m = typeRunes(m, "/")
 	if got := len(m.filteredSlashCommands()); got != 3 {
 		t.Fatalf("unfiltered command count = %d, want 3", got)
@@ -109,7 +109,7 @@ func TestSlashMenuFiltersAndNavigates(t *testing.T) {
 // instead of overflowing it. The menu must likewise stop being drawn when tab
 // moves focus to the transcript while it is open.
 func TestSlashMenuDismissalKeepsViewWithinWindow(t *testing.T) {
-	m := newTestModel()
+	m := newTestModelInChat()
 	m = typeRunes(m, "/")
 	viewportWithMenu := m.activeSession().viewport.Height
 	menuRows := m.slashMenuHeight()
