@@ -208,12 +208,15 @@ func TestPaletteDialogIsCentered(t *testing.T) {
 		t.Error("palette still renders a border")
 	}
 
-	// The search line opens with the blinking cursor block over the first
+	// The search line carries the blinking cursor block over the first
 	// placeholder character (when visible), the rest of the hint trailing it,
-	// behind the horizontal padding.
-	search := strings.TrimLeft(lines[searchRow], " ")
-	if !strings.HasPrefix(search, "█"+paletteSearchPlaceholder[1:]) {
-		t.Errorf("search line does not open with the cursor over the placeholder: %q", search)
+	// behind the horizontal padding. The row may also hold content from behind
+	// the dialog to its left — the landing banner is wider than the dialog, so
+	// its edges stay visible around it (see overlayPalette) — so the cursor is
+	// checked as adjacent to the hint within the row, not as the row's first
+	// cells.
+	if !strings.Contains(lines[searchRow], "█"+paletteSearchPlaceholder[1:]) {
+		t.Errorf("search line does not carry the cursor over the placeholder: %q", lines[searchRow])
 	}
 }
 

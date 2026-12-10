@@ -12,26 +12,28 @@ import (
 // screen (see landingComposerBandWidth).
 const landingTextareaWidth = 80
 
-// landingBanner is the app name on the landing view, drawn in a block font:
+// landingBanner is the app name on the landing view, drawn with the Silkscreen
+// pixel font at size 8 — one font pixel per terminal cell, █ for ink:
 // "go-" in the user colour and "promptly" in the assistant colour (the split
-// column is landingBannerSplit). Each line is 55 columns wide; the glyphs sit
-// at fixed columns — g(0-3) o(5-8) -(10-13) p(15-18) r(20-23) o(25-28)
-// m(30-34) p(36-39) t(41-44) l(46-49) y(51-54) — separated by single blank
-// join columns. Trailing spaces keep every line the same width.
-const landingBanner = `               █                    █         █        
- ██   ██       ██   ███   ██  █████ ██    █   █    █  █
-█  █ █  █      █  █ █    █  █ █ █ █ █  █ ████ █    █  █
-█  █ █  █      █  █ █    █  █ █ █ █ █  █  █   █     ██ 
- ██   ██  ████ ██   █     ██  █ █ █ ██     ██ █      █ 
-  █            █                    █                █ `
+// column is landingBannerSplit). Silkscreen is not monospaced, so the glyphs
+// occupy different-width cells — g(6) o(6) -(5) p(6) r(6) o(6) m(7) p(6) t(5)
+// l(5) y(7) — and each glyph's ink sits at its own columns: g(1-4) o(7-10)
+// -(13-15) p(18-21) r(24-27) o(30-33) m(36-40) p(43-46) t(49-51) l(54-56)
+// y(59-63). Each line is 64 columns wide; trailing spaces keep every line the
+// same width.
+const landingBanner = `  ███   ██        ███   ███    ██   █   █  ███   ███  █    █   █
+ █     █  █       █  █  █  █  █  █  ██ ██  █  █   █   █     █ █ 
+ █ ██  █  █  ███  ███   ███   █  █  █ █ █  ███    █   █      █  
+ █  █  █  █       █     █ █   █  █  █   █  █      █   █      █  
+  ██    ██        █     █  █   ██   █   █  █      █   ███    █  `
 
 // landingBannerSplit is the rune index within each banner line where the colour
-// changes from the user colour to the assistant colour. It is the blank join
-// column between the hyphen and the p: g(4) + join(1) + o(4) + join(1) +
-// hyphen(4) = 14 columns precede it. Splitting there puts the invisible join
-// space on the assistant side, so the colour change falls between visible
-// glyphs rather than through one.
-const landingBannerSplit = 14
+// changes from the user colour to the assistant colour. It is the first column
+// of the "promptly" half: the advances of "go-" — g(6) + o(6) + -(5) — total
+// 17, so the split falls on the blank columns between the hyphen (whose ink
+// ends at column 15) and the p (whose ink starts at column 18), keeping the
+// colour change between visible glyphs.
+const landingBannerSplit = 17
 
 // landingComposerBandWidth is the width of the landing view's composer band: the
 // textarea (landingTextareaWidth) plus its left accent column, capped at the
@@ -139,7 +141,7 @@ func (m Model) landingTitleBlock(bandWidth int) []string {
 
 // renderBannerLines colours the banner in two tones: the "go-" half in the user
 // colour and the "promptly" half in the assistant colour. The split falls on the
-// blank join column between the hyphen and the p (landingBannerSplit), so the
+// blank columns between the hyphen and the p (landingBannerSplit), so the
 // colour change lands between visible glyphs.
 func renderBannerLines() []string {
 	lines := strings.Split(landingBanner, "\n")
