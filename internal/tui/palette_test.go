@@ -81,6 +81,57 @@ func TestPaletteEscCloses(t *testing.T) {
 	}
 }
 
+// TestPaletteClickEscHintCloses verifies the esc hint at the right edge of the
+// palette's search line is a click target: clicking it closes the dialog, the
+// same as pressing esc. Clicks elsewhere in the dialog are ignored.
+func TestPaletteClickEscHintCloses(t *testing.T) {
+	m := newTestModel()
+	m, _ = upd(m, tea.KeyMsg{Type: tea.KeyCtrlP})
+	if !m.palette.open {
+		t.Fatal("ctrl+p did not open the palette")
+	}
+
+	// The hint sits at the right edge of the search line: the dialog's second
+	// row (the first is the box's top padding row), its last content cells
+	// before the box's two-column horizontal padding.
+	_, left, top, width := m.paletteDialogBlock()
+	hintY := top + 1
+	hintX := left + width - 3 // any cell of the three-cell hint
+
+	m, _ = upd(m, tea.MouseMsg{
+		X:      hintX,
+		Y:      hintY,
+		Action: tea.MouseActionPress,
+		Button: tea.MouseButtonLeft,
+	})
+	if m.palette.open {
+		t.Error("clicking the esc hint did not close the palette")
+	}
+
+	// Clicks elsewhere in the dialog are ignored: the dialog stays open.
+	m, _ = upd(m, tea.KeyMsg{Type: tea.KeyCtrlP})
+	if !m.palette.open {
+		t.Fatal("ctrl+p did not reopen the palette")
+	}
+	for _, pos := range [][2]int{
+		{left + 2, hintY},           // the search line's first content cell
+		{left + width - 2, hintY},   // the box padding right of the hint
+		{left + 2, top},             // the box's top padding row
+		{left + 2, top + 2},         // a command row
+		{left + width - 3, top + 2}, // a command row's right edge
+	} {
+		m, _ = upd(m, tea.MouseMsg{
+			X:      pos[0],
+			Y:      pos[1],
+			Action: tea.MouseActionPress,
+			Button: tea.MouseButtonLeft,
+		})
+		if !m.palette.open {
+			t.Errorf("click at (%d, %d) closed the palette", pos[0], pos[1])
+		}
+	}
+}
+
 // TestPaletteEnterRunsCommand verifies enter runs the selected command and
 // closes the dialog. Filtering for "quit" and pressing enter must quit.
 func TestPaletteEnterRunsCommand(t *testing.T) {
@@ -389,7 +440,8 @@ func TestPaletteSearchCursorPlacement(t *testing.T) {
 // TestPaletteSearchCursorBlinksInPlace verifies the search cursor blinks in
 // place, like the composer textarea's: across blink phases the search line
 // keeps a constant width and the text ahead of the cursor never moves, for an
-// empty filter and a typed one alike.
+// empty filter and a typed one alike. The line always ends with the esc hint
+// at its right edge, so that hint is part of the expected content below.
 func TestPaletteSearchCursorBlinksInPlace(t *testing.T) {
 	// The dialog box carries one row of top padding, so the search line is
 	// the second rendered row.
@@ -408,6 +460,14 @@ func TestPaletteSearchCursorBlinksInPlace(t *testing.T) {
 			m = typeRunes(m, filter)
 		}
 
+		// The search line fills the dialog's inner width: the search text,
+		// a gap of spaces, then the right-aligned esc hint. The gap keeps
+		// the line's width constant across blink phases.
+		inner := max(16, min(paletteMaxWidth-4, m.width-4))
+		gap := func(textWidth int) string {
+			return strings.Repeat(" ", inner-textWidth-len(paletteEscHint))
+		}
+
 		m.palette.searchCursorVisible = true
 		vis := strings.Trim(searchLine(m), " ")
 		m.palette.searchCursorVisible = false
@@ -416,22 +476,22 @@ func TestPaletteSearchCursorBlinksInPlace(t *testing.T) {
 		if filter == "" {
 			// The cursor overlays the first placeholder cell; the hint keeps
 			// its column and the line keeps its width across the blink.
-			if vis != "█"+paletteSearchPlaceholder[1:] {
+			if vis != "█"+paletteSearchPlaceholder[1:]+gap(1+len(paletteSearchPlaceholder[1:]))+paletteEscHint {
 				t.Errorf("filter %q: visible phase = %q, want cursor over the first placeholder cell",
 					filter, vis)
 			}
-			if hidden != paletteSearchPlaceholder {
+			if hidden != paletteSearchPlaceholder+gap(len(paletteSearchPlaceholder))+paletteEscHint {
 				t.Errorf("filter %q: hidden phase = %q, want the full placeholder unshifted",
 					filter, hidden)
 			}
 		} else {
 			// The cursor cell trails the typed text; the text keeps its
 			// column and the line keeps its width across the blink.
-			if vis != filter+"█" {
+			if vis != filter+"█"+gap(len([]rune(filter))+1)+paletteEscHint {
 				t.Errorf("filter %q: visible phase = %q, want cursor directly after the text",
 					filter, vis)
 			}
-			if hidden != filter {
+			if hidden != filter+gap(len([]rune(filter)))+paletteEscHint {
 				t.Errorf("filter %q: hidden phase = %q, want the typed text unshifted",
 					filter, hidden)
 			}

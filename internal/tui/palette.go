@@ -18,6 +18,11 @@ const paletteMaxWidth = 56
 // filter is empty.
 const paletteSearchPlaceholder = "Search commands"
 
+// paletteEscHint is the key hint drawn at the right edge of the palette's
+// search line. It marks the esc-to-close affordance and is itself a click
+// target: clicking it closes the dialog (see paletteEscHintHit).
+const paletteEscHint = "esc"
+
 // paletteVisibleRows is the number of command rows the list shows at once;
 // longer lists scroll around the cursor.
 const paletteVisibleRows = 8
@@ -237,6 +242,12 @@ func (m Model) renderPaletteDialog() string {
 			search += " "
 		}
 	}
+	// The esc hint sits at the right edge of the search line, inside the
+	// box's horizontal padding. The gap keeps the line exactly inner cells
+	// wide so the dialog never wraps.
+	escHint := styleHelpKey.Render(paletteEscHint)
+	gap := max(0, inner-lipgloss.Width(search)-lipgloss.Width(escHint))
+	searchLine := search + strings.Repeat(" ", gap) + escHint
 	var rows []string
 	if len(filtered) == 0 {
 		rows = append(rows, styleMuted.Render("no matching commands"))
@@ -256,7 +267,7 @@ func (m Model) renderPaletteDialog() string {
 	hint := styleMuted.Render("↑/↓ move · enter run · esc close")
 	// A blank row separates the search line from the command list now that the
 	// old underline rule is gone.
-	content := strings.Join(append([]string{search, ""}, rows...), "\n") + "\n" + hint
+	content := strings.Join(append([]string{searchLine, ""}, rows...), "\n") + "\n" + hint
 
 	box := lipgloss.NewStyle().
 		Background(colorBg).
@@ -267,6 +278,40 @@ func (m Model) renderPaletteDialog() string {
 	// background and the dialog's text falls back to the terminal's default
 	// colour, so it reads differently from the dialog itself.
 	return paintBackground(box.Render(content), colorBg)
+}
+
+// paletteDialogBlock renders the dialog and reports the screen rectangle it
+// occupies when centred: its left column, top row and width. overlayPalette
+// centres the dialog with these numbers, and the mouse hit test derives its
+// targets from the same rectangle, so a click lands exactly where the hint it
+// targets is drawn.
+func (m Model) paletteDialogBlock() (lines []string, left, top, width int) {
+	lines = strings.Split(m.renderPaletteDialog(), "\n")
+	width = 0
+	for _, line := range lines {
+		if w := lipgloss.Width(line); w > width {
+			width = w
+		}
+	}
+	left = max(0, (m.width-width)/2)
+	top = max(0, (m.height-len(lines))/2)
+	return lines, left, top, width
+}
+
+// paletteEscHintHit reports whether the screen cell (x, y) is over the esc
+// hint at the right edge of the palette's search line. Clicking it closes the
+// dialog, the same as pressing esc.
+func (m Model) paletteEscHintHit(x, y int) bool {
+	if !m.palette.open {
+		return false
+	}
+	_, left, top, width := m.paletteDialogBlock()
+	// The search line is the dialog's second row — the first is the box's top
+	// padding row. The hint is right-aligned in the search line's content
+	// area, inside the box's two-column horizontal padding.
+	hintWidth := lipgloss.Width(styleHelpKey.Render(paletteEscHint))
+	hintLeft := left + width - 2 - hintWidth
+	return y == top+1 && x >= hintLeft && x < hintLeft+hintWidth
 }
 
 // renderPaletteRow draws one command row, highlighting the selection with the

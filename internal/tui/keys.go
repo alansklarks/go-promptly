@@ -62,10 +62,15 @@ func (m Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 
 // handleMouse manages the tab strip: motion tracks which tab shows its close
 // affordance, clicking a tab selects it, clicking the "+" adds a session, and
-// clicking the hovered tab's "x" closes it. Mouse events are ignored while the
-// command palette is open, since the dialog covers the tab strip.
+// clicking the hovered tab's "x" closes it. While the command palette is open
+// the dialog covers the tab strip, so the only mouse target is the esc hint on
+// the search line: clicking it closes the dialog, the same as pressing esc.
 func (m Model) handleMouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 	if m.palette.open {
+		if msg.Action == tea.MouseActionPress && msg.Button == tea.MouseButtonLeft &&
+			m.paletteEscHintHit(msg.X, msg.Y) {
+			m.closePalette()
+		}
 		return m, nil
 	}
 	if msg.Action == tea.MouseActionMotion {

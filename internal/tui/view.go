@@ -73,21 +73,13 @@ func (m Model) View() string {
 // view: the dialog's cells replace the cells they cover, centered both
 // horizontally and vertically on the screen. Only the cells the dialog box
 // occupies are replaced, so the chat behind it stays visible around the
-// dialog instead of being erased by it.
+// dialog instead of being erased by it. The centring numbers come from
+// paletteDialogBlock, the same rectangle the palette's mouse hit test uses,
+// so a click on the esc hint lands where it is drawn.
 func (m Model) overlayPalette(view string) string {
-	dialog := strings.Split(m.renderPaletteDialog(), "\n")
+	dialog, left, top, dw := m.paletteDialogBlock()
 	base := strings.Split(view, "\n")
 
-	// The dialog is a uniform-width block; measure it and center it on screen.
-	dw := 0
-	for _, line := range dialog {
-		if w := lipgloss.Width(line); w > dw {
-			dw = w
-		}
-	}
-	left := max(0, (m.width-dw)/2)
-
-	top := max(0, (m.height-len(dialog))/2)
 	for i, line := range dialog {
 		row := top + i
 		if row >= len(base) {
