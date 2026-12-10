@@ -42,9 +42,22 @@ func (m Model) landingComposerBandWidth() int {
 	return min(landingTextareaWidth+composerAccentWidth, m.width)
 }
 
+// landingContentHeight is the number of rows available to the landing view's
+// centred block: the window height, less the tab strip row when more than one
+// tab is open. View keeps the strip visible on the landing page then (see
+// View), so the block must leave room for it and the whole view still fills
+// the window exactly.
+func (m Model) landingContentHeight() int {
+	if len(m.sessions) > 1 {
+		return max(0, m.height-1)
+	}
+	return m.height
+}
+
 // renderLanding draws the landing view: the two-colour banner, the composer,
-// and the key-hint legend, the whole block centred on the screen. It is the
-// app's first view, shown until the user submits their first prompt.
+// and the key-hint legend, the whole block centred on the screen. Each tab
+// shows its landing view until its own first prompt is submitted; with more
+// than one tab open, View keeps the tab strip visible above it.
 //
 // The slash menu opens over the banner rather than stacking above it (see
 // landingTitleBlock), so the view's height — and every row's position — stays
@@ -96,9 +109,11 @@ func (m Model) renderLanding() string {
 		lines = append(lines, centerBlock(block, m.width)...)
 	}
 
-	// Centre the whole block vertically with blank rows above and below.
-	top := max(0, (m.height-len(lines))/2)
-	bottom := max(0, m.height-len(lines)-top)
+	// Centre the whole block vertically with blank rows above and below, within
+	// the rows available beneath the tab strip (see landingContentHeight).
+	avail := m.landingContentHeight()
+	top := max(0, (avail-len(lines))/2)
+	bottom := max(0, avail-len(lines)-top)
 	padded := make([]string, 0, len(lines)+top+bottom)
 	for range top {
 		padded = append(padded, blank)

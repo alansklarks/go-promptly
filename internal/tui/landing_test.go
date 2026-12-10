@@ -14,7 +14,7 @@ import (
 // (tab strip, transcript, footer) until the first prompt is submitted.
 func TestLandingViewIsInitialScreen(t *testing.T) {
 	m := newTestModel()
-	if !m.landing {
+	if !m.activeSession().landing {
 		t.Fatal("model should start in the landing view")
 	}
 
@@ -58,7 +58,7 @@ func TestLandingViewIsInitialScreen(t *testing.T) {
 	m = typeRunes(m, "hello")
 	m, cmd := upd(m, tea.KeyMsg{Type: tea.KeyEnter})
 	m = pump(t, m, cmd)
-	if m.landing {
+	if m.activeSession().landing {
 		t.Fatal("model still in the landing view after the first prompt")
 	}
 	plain = ansiEscape.ReplaceAllString(m.View(), "")
@@ -304,7 +304,7 @@ func TestLandingViewKeepsDraftPerTab(t *testing.T) {
 func TestLandingViewIgnoresEmptySubmit(t *testing.T) {
 	m := newTestModel()
 	m, _ = upd(m, tea.KeyMsg{Type: tea.KeyEnter})
-	if !m.landing {
+	if !m.activeSession().landing {
 		t.Error("empty submit ended the landing view")
 	}
 	if m.activeSession().convo.Len() != 0 {
@@ -333,7 +333,7 @@ func TestLandingViewSlashCommandsStillWork(t *testing.T) {
 	if got := m.activeSession().convo.Len(); got != 0 {
 		t.Errorf("/clear from the landing view left %d messages", got)
 	}
-	if !m.landing {
+	if !m.activeSession().landing {
 		t.Error("running a slash command ended the landing view")
 	}
 }

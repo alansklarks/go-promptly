@@ -163,8 +163,8 @@ func (m Model) submit() (tea.Model, tea.Cmd) {
 	if text == "" {
 		return m, nil
 	}
-	// The first submit ends the landing view: the chat layout takes over.
-	m.landing = false
+	// The tab's first submit ends its landing view: the chat layout takes over.
+	m.activeSession().landing = false
 	m.input.Reset()
 	m.resetSlashMenu()
 	m.resize()

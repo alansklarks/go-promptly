@@ -26,7 +26,8 @@ type eventMsg struct {
 type streamClosedMsg struct{ id int }
 
 // session is one chat tab. Each tab has its own conversation, transcript
-// scroll position, composer draft and stream state.
+// scroll position, composer draft, stream state and landing screen: a fresh
+// tab shows the landing view until its own first prompt is submitted.
 type session struct {
 	id        int
 	convo     *chat.Conversation
@@ -35,8 +36,12 @@ type session struct {
 	streaming bool
 	events    <-chan llm.Event
 	errText   string
-	ctx       context.Context
-	cancel    context.CancelFunc
+	// landing is true until this tab's first prompt is submitted. While it is
+	// set, View renders the landing view (banner + composer + key hints,
+	// centred on screen) for this tab instead of the chat layout.
+	landing bool
+	ctx     context.Context
+	cancel  context.CancelFunc
 }
 
 // Model is the root Bubble Tea model for the chat.
@@ -53,11 +58,6 @@ type Model struct {
 	spinner spinner.Model
 
 	focusInput bool
-
-	// landing is true until the user submits their first prompt. While it is
-	// set, View renders the landing view (banner + composer + key hints,
-	// centred on screen) instead of the chat layout.
-	landing bool
 
 	// palette is the command palette dialog state (opened with ctrl+p).
 	palette paletteState
@@ -109,7 +109,7 @@ func New(client llm.Client, convo *chat.Conversation) Model {
 
 	m := Model{
 		client:     client,
-		sessions:   []*session{{id: 0, convo: convo, viewport: viewport.New(80, 20)}},
+		sessions:   []*session{{id: 0, convo: convo, viewport: viewport.New(80, 20), landing: true}},
 		active:     0,
 		nextID:     1,
 		hover:      -1,
@@ -118,7 +118,6 @@ func New(client llm.Client, convo *chat.Conversation) Model {
 		input:      ta,
 		spinner:    sp,
 		focusInput: true,
-		landing:    true,
 	}
 	m.ctx, m.cancel = context.WithCancel(context.Background())
 	m.sessions[0].ctx, m.sessions[0].cancel = context.WithCancel(m.ctx)
@@ -223,7 +222,7 @@ func (m *Model) resize() {
 	// horizontal padding, so only the accent column is subtracted here. The
 	// landing view is the exception: it draws the composer centred under the
 	// logo at the landing width, capped to the terminal so it never overflows.
-	if m.landing {
+	if m.activeSession().landing {
 		m.input.SetWidth(max(1, m.landingComposerBandWidth()-composerAccentWidth))
 	} else {
 		m.input.SetWidth(max(1, w-composerAccentWidth))
@@ -273,7 +272,9 @@ func (m Model) newConversation() *chat.Conversation {
 	return convo
 }
 
-// addTab appends a new chat session and selects it.
+// addTab appends a new chat session and selects it. The new tab opens on its
+// landing screen: the landing view stays up until that tab's own first prompt
+// is submitted.
 func (m *Model) addTab() tea.Cmd {
 	m.sessions[m.active].draft = m.input.Value()
 	ctx, cancel := context.WithCancel(m.ctx)
@@ -281,6 +282,7 @@ func (m *Model) addTab() tea.Cmd {
 		id:       m.nextID,
 		convo:    m.newConversation(),
 		viewport: m.newViewport(),
+		landing:  true,
 		ctx:      ctx,
 		cancel:   cancel,
 	})

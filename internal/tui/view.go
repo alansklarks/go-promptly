@@ -42,12 +42,17 @@ func (m Model) View() string {
 		return "\n  starting…"
 	}
 
-	// Before the first prompt the landing view takes over the whole screen:
-	// the two-colour banner, the composer and the key hints, centred.
-	// Afterwards the chat layout renders instead.
+	// Each tab shows its landing view until its own first prompt is submitted:
+	// the two-colour banner, the composer and the key hints, centred. Afterwards
+	// the chat layout renders instead.
 	var view string
-	if m.landing {
+	if m.activeSession().landing {
 		view = m.renderLanding()
+		// With more than one tab open the strip stays visible on the landing
+		// page too, so tabs can be switched or closed from it.
+		if len(m.sessions) > 1 {
+			view = lipgloss.JoinVertical(lipgloss.Left, m.renderTabs(), view)
+		}
 	} else {
 		// The tab strip is flush against the top edge; everything below it is
 		// inset by styleBody so its contents keep clear of the terminal edges.
@@ -374,7 +379,7 @@ func (m Model) renderHelp(maxWidth int) string {
 func renderTranscript(convo *chat.Conversation, streaming bool, spinner string, width int) string {
 	msgs := convo.Messages()
 	if len(msgs) == 0 {
-		return styleMuted.Render("Welcome! Type a message and press enter to chat.")
+		return ""
 	}
 
 	contentWidth := max(20, width-labelWidth-assistantHPadding*2)

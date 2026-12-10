@@ -83,7 +83,7 @@ func newTestModelSized(width int) Model {
 // because the landing view is the app's initial screen.
 func newTestModelInChat() Model {
 	m := newTestModel()
-	m.landing = false
+	m.activeSession().landing = false
 	m.resize()
 	return m
 }
@@ -321,6 +321,55 @@ func TestTabsStartNewChatSessions(t *testing.T) {
 	m, _ = upd(m, tea.KeyMsg{Type: tea.KeyCtrlRight})
 	if got := m.activeSession().convo.Messages()[0].Text(); got != "second chat" {
 		t.Errorf("second tab user message = %q, want %q", got, "second chat")
+	}
+}
+
+// TestNewTabOpensOnLandingScreen verifies that a freshly opened tab shows the
+// landing screen for that tab: the banner returns and stays until the new tab's
+// own first prompt is submitted, while tabs that have already been used keep
+// showing the chat layout. With more than one tab open the tab strip stays
+// visible on the landing page too.
+func TestNewTabOpensOnLandingScreen(t *testing.T) {
+	m := newTestModel()
+	m = typeRunes(m, "first chat")
+	m, cmd := upd(m, tea.KeyMsg{Type: tea.KeyEnter})
+	m = pump(t, m, cmd)
+
+	// ctrl+t opens a new tab on its landing screen: the banner is drawn, the
+	// chat transcript and footer are hidden, and the tab strip stays visible
+	// at the top because more than one tab is open.
+	m, _ = upd(m, tea.KeyMsg{Type: tea.KeyCtrlT})
+	if !m.activeSession().landing {
+		t.Fatal("new tab did not open on the landing screen")
+	}
+	plain := ansiEscape.ReplaceAllString(m.View(), "")
+	if !strings.Contains(plain, strings.TrimSpace(strings.Split(landingBanner, "\n")[0])) {
+		t.Error("new tab does not show the landing banner")
+	}
+	if !strings.Contains(plain, "chat 1") {
+		t.Error("new tab's landing page hides the tab strip")
+	}
+	if strings.Contains(plain, "ready ·") {
+		t.Error("new tab shows the chat footer instead of the landing screen")
+	}
+	// The landing page with the strip still fills exactly the window.
+	if lines := strings.Split(plain, "\n"); len(lines) != m.height {
+		t.Errorf("landing page with the tab strip has %d rows, want the window height %d", len(lines), m.height)
+	}
+
+	// The new tab's first prompt ends its landing view.
+	m = typeRunes(m, "second chat")
+	m, cmd = upd(m, tea.KeyMsg{Type: tea.KeyEnter})
+	m = pump(t, m, cmd)
+	if m.activeSession().landing {
+		t.Fatal("new tab still on the landing screen after its first prompt")
+	}
+
+	// Switching to the used tab shows its chat layout: its landing view ended
+	// with its own first prompt.
+	m, _ = upd(m, tea.KeyMsg{Type: tea.KeyCtrlLeft})
+	if m.activeSession().landing {
+		t.Error("switching to a used tab re-showed the landing screen")
 	}
 }
 
