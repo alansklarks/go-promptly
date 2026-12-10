@@ -6,6 +6,21 @@ import (
 	"github.com/charmbracelet/lipgloss"
 )
 
+// version is the application version number. It is stamped at the bottom-right
+// corner of the landing screen (see overlayVersion).
+const version = "1.0.0"
+
+// versionPadding is the horizontal padding between the version stamp and the
+// screen's right edge on the landing view: the stamp ends versionPadding cells
+// short of the edge so it does not sit flush against it.
+const versionPadding = 3
+
+// versionBottomPadding is the vertical padding between the version stamp and the
+// screen's bottom edge on the landing view: the stamp sits on the row
+// versionBottomPadding rows above the view's last row, so it does not sit flush
+// against the bottom edge.
+const versionBottomPadding = 1
+
 // landingTextareaWidth is the desired width of the composer textarea on the
 // landing view. The composer is drawn at this width on terminals wide enough to
 // hold it and narrowed to fit on terminals too narrow, so it never overflows the
@@ -55,9 +70,11 @@ func (m Model) landingContentHeight() int {
 }
 
 // renderLanding draws the landing view: the two-colour banner, the composer,
-// and the key-hint legend, the whole block centred on the screen. Each tab
-// shows its landing view until its own first prompt is submitted; with more
-// than one tab open, View keeps the tab strip visible above it.
+// and the key-hint legend, the whole block centred on the screen, with the
+// application version stamped at the screen's bottom-right corner (see
+// overlayVersion). Each tab shows its landing view until its own first prompt is
+// submitted; with more than one tab open, View keeps the tab strip visible above
+// it.
 //
 // The slash menu opens over the banner rather than stacking above it (see
 // landingTitleBlock), so the view's height — and every row's position — stays
@@ -122,7 +139,31 @@ func (m Model) renderLanding() string {
 	for range bottom {
 		padded = append(padded, blank)
 	}
-	return paintBackground(strings.Join(padded, "\n"), colorBg)
+	// The version stamp goes at the screen's bottom-right corner — versionPadding
+	// cells short of the right edge, versionBottomPadding rows above the bottom
+	// edge (see overlayVersion) — after the background is painted, so its inset
+	// holds whatever the centred block's height.
+	return overlayVersion(paintBackground(strings.Join(padded, "\n"), colorBg), m.width)
+}
+
+// overlayVersion stamps the application version ("v"+version) at the bottom-right
+// corner of the view: the right end of the row versionBottomPadding rows above
+// the view's last row, inset from the screen edge by versionPadding. Only the
+// cells the stamp occupies are replaced (see spliceLine), so the view's height —
+// and every row's position — is unchanged. On terminals too narrow to hold the
+// stamp and its padding the view is returned untouched.
+func overlayVersion(view string, width int) string {
+	stamp := styleVersion.Render("v" + version)
+	w := lipgloss.Width(stamp)
+	if width <= w+versionPadding {
+		return view
+	}
+	lines := strings.Split(view, "\n")
+	// The stamp sits versionBottomPadding rows above the bottom edge; on views
+	// too short to spare that many rows it falls on the first row.
+	row := max(0, len(lines)-1-versionBottomPadding)
+	lines[row] = spliceLine(lines[row], width-w-versionPadding, w, stamp)
+	return strings.Join(lines, "\n")
 }
 
 // landingTitleBlock is the landing view's title zone: the banner, or — while the

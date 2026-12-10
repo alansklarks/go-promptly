@@ -465,6 +465,61 @@ func TestLandingViewPaletteWorks(t *testing.T) {
 	}
 }
 
+// TestLandingViewShowsVersionAtBottomRight verifies the application version is
+// stamped at the bottom-right corner of the landing screen: the row
+// versionBottomPadding rows above the view's bottom ends with the stamp, inset
+// from the screen's right edge by versionPadding, and the view still fills
+// exactly the window. The stamp belongs to the landing screen alone — it is gone
+// once the chat layout takes over.
+func TestLandingViewShowsVersionAtBottomRight(t *testing.T) {
+	m := newTestModel()
+	plain := ansiEscape.ReplaceAllString(m.View(), "")
+	lines := strings.Split(plain, "\n")
+
+	if len(lines) != m.height {
+		t.Fatalf("landing view has %d rows, want the window height %d", len(lines), m.height)
+	}
+	stampRow := lines[len(lines)-1-versionBottomPadding]
+	if got := lipgloss.Width(stampRow); got != m.width {
+		t.Errorf("version row width = %d, want the screen width %d", got, m.width)
+	}
+	// The stamp ends versionPadding cells short of the screen's right edge, so
+	// the plain stamp row ends with the stamp followed by that many blank cells.
+	if want := "v" + version + strings.Repeat(" ", versionPadding); !strings.HasSuffix(stampRow, want) {
+		t.Errorf("landing view's version row = %q, want it to end with %q", stampRow, want)
+	}
+	// The bottom padding keeps the stamp off the view's last row: the stamp must
+	// not sit flush against the screen's bottom edge.
+	if last := lines[len(lines)-1]; strings.Contains(last, "v"+version) {
+		t.Errorf("version stamp sits on the bottom row = %q, want %d blank rows beneath it", last, versionBottomPadding)
+	}
+
+	// The stamp's cells carry the app background, not the terminal's default:
+	// its sequence must set foreground and background together. A
+	// foreground-only style would leave the stamp on whatever background the
+	// terminal defaults to, which need not match the screen. lipgloss folds
+	// both parameters into one SGR sequence, so match the background
+	// parameters rather than a standalone background sequence.
+	withColorProfile(t, termenv.ANSI256, func() {
+		bg := backgroundSeq(colorBg)
+		if bg == "" {
+			t.Fatal("ANSI256 profile produced no background sequence")
+		}
+		if !strings.Contains(styleVersion.Render("v"+version), strings.TrimPrefix(bg, "\x1b[")) {
+			t.Error("version stamp does not paint the app background")
+		}
+	})
+
+	// The stamp is landing-screen only: submitting the first prompt hands the
+	// screen to the chat layout, which does not show it.
+	m = typeRunes(m, "hello")
+	m, cmd := upd(m, tea.KeyMsg{Type: tea.KeyEnter})
+	m = pump(t, m, cmd)
+	if plain := ansiEscape.ReplaceAllString(m.View(), ""); strings.Contains(plain, "v"+version) {
+		t.Error("chat layout shows the version stamp")
+	}
+}
+
 // TestLandingViewTranscriptFocusKeepsViewSized verifies that moving focus to
 // the transcript (tab) while the landing view is up does not overflow the
 // screen: the landing view keeps filling exactly the window.

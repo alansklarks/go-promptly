@@ -41,6 +41,15 @@ var (
 	styleMuted = lipgloss.NewStyle().
 			Foreground(colorMuted)
 
+	// styleVersion is the application version stamp at the bottom-right of the
+	// landing screen. It carries the app background alongside the muted
+	// foreground so its cells match the screen instead of showing the
+	// terminal's default background (the stamp's own reset would otherwise
+	// clear whatever background was active).
+	styleVersion = lipgloss.NewStyle().
+			Foreground(colorMuted).
+			Background(colorBg)
+
 	// styleTabActive is the selected tab at the top of the layout. Its
 	// background matches the composer band so the active chat reads as the
 	// surface currently in use. Tabs are flush against the terminal edge; the
