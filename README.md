@@ -43,12 +43,18 @@ go run . -api http://localhost:8000/v1 -model your-model -api-key "$KEY"
 | enter            | send                            |
 | alt+enter        | newline in the composer         |
 | tab              | toggle focus composer/transcript|
+| shift+tab        | switch agent (changes accent colour) |
 | /                | open the slash-command menu     |
 | ctrl+t           | new chat tab                    |
 | ctrl+left/right  | switch chat tabs                |
 | pgup/pgdn        | scroll the transcript           |
-| esc              | back to the composer            |
+| esc              | interrupt the stream; otherwise back to the composer |
 | ctrl+c           | quit (cancels in-flight stream) |
+
+Pressing shift+tab cycles the assistant agent. Each agent carries its own
+accent colour, so the composer's accent, user turns, the slash menu and the
+palette selection all repaint as you switch. The agent list lives in
+`internal/tui/agents.go`.
 
 Each tab is an independent chat session with its own history, draft and
 scroll position. Click a tab (or use ctrl+left/right) to switch, and click the

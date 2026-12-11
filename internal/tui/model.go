@@ -16,14 +16,20 @@ import (
 
 // eventMsg wraps a streamed event so it can travel through the update loop.
 // id identifies the session that owns the stream, so closing or reordering
-// tabs cannot misroute tokens into the wrong conversation.
+// tabs cannot misroute tokens into the wrong conversation. gen is the stream
+// generation the event was produced under; events from a superseded generation
+// (an esc-interrupted stream, or one replaced by a newer stream) are discarded
+// so a cancelled stream can never touch the model.
 type eventMsg struct {
-	id int
-	ev llm.Event
+	id  int
+	gen int
+	ev  llm.Event
 }
 
 // streamClosedMsg signals the client closed the event channel for a session.
-type streamClosedMsg struct{ id int }
+// gen carries the stream generation the channel belonged to, for the same
+// reason as eventMsg.
+type streamClosedMsg struct{ id, gen int }
 
 // session is one chat tab. Each tab has its own conversation, transcript
 // scroll position, composer draft, stream state and landing screen: a fresh
@@ -36,6 +42,11 @@ type session struct {
 	streaming bool
 	events    <-chan llm.Event
 	errText   string
+	// streamGen counts the streams started for this session. Each stream's
+	// events carry the generation they were produced under; events from older
+	// generations are discarded (see handleEvent), so an interrupted stream's
+	// trailing events cannot leak into the model or the conversation.
+	streamGen int
 	// landing is true until this tab's first prompt is submitted. While it is
 	// set, View renders the landing view (banner + composer + key hints,
 	// centred on screen) for this tab instead of the chat layout.
@@ -53,6 +64,11 @@ type Model struct {
 	hover      int
 	system     string
 	seedSystem bool
+
+	// agent indexes into agents: the assistant configuration shift+tab cycles
+	// through. Its accent colour paints the composer's accent and the other
+	// accent surfaces (see agents.go).
+	agent int
 
 	input   textarea.Model
 	spinner spinner.Model
@@ -155,10 +171,10 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m.handleMouse(msg)
 
 	case eventMsg:
-		return m.handleEvent(msg.id, msg.ev)
+		return m.handleEvent(msg.id, msg.gen, msg.ev)
 
 	case streamClosedMsg:
-		if idx := m.sessionIndex(msg.id); idx >= 0 {
+		if idx := m.sessionIndex(msg.id); idx >= 0 && m.sessions[idx].streamGen == msg.gen {
 			m.sessions[idx].streaming = false
 			m.sessions[idx].events = nil
 		}
@@ -368,30 +384,63 @@ func (m *Model) switchTab(idx int) {
 func (m *Model) refreshTranscript() {
 	s := m.activeSession()
 	atBottom := s.viewport.AtBottom() || !m.ready
-	s.viewport.SetContent(renderTranscript(s.convo, s.streaming, m.spinner.View(), m.bodyInnerWidth()))
+	s.viewport.SetContent(renderTranscript(s.convo, s.streaming, m.spinner.View(), m.bodyInnerWidth(), m.currentAgent().Accent))
 	if atBottom {
 		s.viewport.GotoBottom()
 	}
 }
 
 // startStream begins a streaming request for the active session's history.
+// Each stream bumps the session's generation counter; the events it produces
+// carry that generation so esc-interrupted or superseded streams are ignored.
 func (m *Model) startStream() tea.Cmd {
 	s := m.activeSession()
 	s.convo.Add(chat.Message{Role: chat.RoleAssistant})
 	s.streaming = true
 	s.errText = ""
+	s.streamGen++
+	gen := s.streamGen
 	s.events = m.client.Stream(s.ctx, s.convo.Messages())
-	return tea.Batch(m.readEvents(s.id, s.events), m.spinner.Tick)
+	return tea.Batch(m.readEvents(s.id, gen, s.events), m.spinner.Tick)
+}
+
+// interruptStream aborts the active session's in-flight stream, keeping
+// whatever was streamed so far. The session's context is replaced so the next
+// prompt can stream again, and the generation counter is bumped so the
+// cancelled stream's trailing events are discarded instead of touching the
+// model. The orphaned channel is drained in the background so the cancelled
+// client's sends can never block on a full buffer. Sessions are shared by
+// pointer, so the value receiver still mutates the live session state.
+func (m Model) interruptStream() (tea.Model, tea.Cmd) {
+	s := m.activeSession()
+	if !s.streaming {
+		return m, nil
+	}
+	orphan := s.events
+	s.cancel()
+	s.ctx, s.cancel = context.WithCancel(m.ctx)
+	s.streamGen++
+	s.streaming = false
+	s.events = nil
+	s.convo.TrimTrailingEmptyAssistant()
+	m.refreshTranscript()
+	if orphan != nil {
+		go func() {
+			for range orphan {
+			}
+		}()
+	}
+	return m, nil
 }
 
 // readEvents pulls the next event from a session's stream channel.
-func (m *Model) readEvents(id int, events <-chan llm.Event) tea.Cmd {
+func (m *Model) readEvents(id, gen int, events <-chan llm.Event) tea.Cmd {
 	return func() tea.Msg {
 		ev, ok := <-events
 		if !ok {
-			return streamClosedMsg{id: id}
+			return streamClosedMsg{id: id, gen: gen}
 		}
-		return eventMsg{id: id, ev: ev}
+		return eventMsg{id: id, gen: gen, ev: ev}
 	}
 }
 

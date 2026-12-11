@@ -90,13 +90,6 @@ var (
 			Background(colorBg).
 			Padding(0, 2, 0, 2)
 
-	// composerAccent styles the composer's left accent. The cell shares the
-	// composer band colour so the glyph sits flush against the textarea; only
-	// the glyph itself is coloured. User messages in the transcript reuse it.
-	composerAccent = lipgloss.NewStyle().
-			Foreground(colorUser).
-			Background(colorInputBg)
-
 	// styleComposerBand paints the input area itself with the composer colour.
 	// User messages in the transcript reuse it so both read as the same box.
 	styleComposerBand = lipgloss.NewStyle().
@@ -123,13 +116,9 @@ var (
 	stylePaletteCursor = lipgloss.NewStyle().
 				Foreground(colorUser)
 
-	// stylePaletteSelectedAccent is the highlighted row's left sliver, mirroring
-	// the composer's accent: only the glyph is tinted, the cell behind it shares
-	// the selection band so the highlight runs from the row's first column.
-	stylePaletteSelectedAccent = lipgloss.NewStyle().
-					Foreground(colorUser).
-					Background(colorPaletteSelectBg)
-
+	// stylePaletteSelectedName is the highlighted row's name, brightened
+	// against the selection band. The row's left sliver uses accentStyle with
+	// the selection band as its background (see renderPaletteRow).
 	stylePaletteSelectedName = lipgloss.NewStyle().
 					Bold(true).
 					Foreground(lipgloss.Color("230")).
@@ -165,6 +154,19 @@ var (
 	styleSlashSelectedDesc = lipgloss.NewStyle().
 				Foreground(colorHelpDesc)
 )
+
+// accentStyle returns the style for an accent glyph tinted with an agent's
+// accent colour over the given band background. The composer's left accent,
+// user messages in the transcript, the slash menu's selection sliver and the
+// palette's selected row all take the active agent's colour (see agents.go),
+// so the accent repaints everywhere it appears when shift+tab switches agent.
+// The cell shares the band background so the glyph sits flush against the
+// band; only the glyph itself is coloured.
+func accentStyle(accent lipgloss.TerminalColor, bg lipgloss.TerminalColor) lipgloss.Style {
+	return lipgloss.NewStyle().
+		Foreground(accent).
+		Background(bg)
+}
 
 // composerStyles returns the textarea's focused/blurred style sets adapted to
 // the composer band. The background has to be painted by the textarea itself:

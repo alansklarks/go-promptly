@@ -95,7 +95,7 @@ func TestUserMessagesUseComposerBox(t *testing.T) {
 		}})
 
 		width := m.bodyInnerWidth()
-		out := renderTranscript(m.activeSession().convo, false, "", width)
+		out := renderTranscript(m.activeSession().convo, false, "", width, m.currentAgent().Accent)
 		if bg := backgroundSeq(colorInputBg); !strings.Contains(out, bg) {
 			t.Fatal("user message does not paint the composer band background")
 		}
@@ -211,7 +211,7 @@ func TestTranscriptHasVerticalPadding(t *testing.T) {
 		chat.TextBlock{Text: "hello"},
 	}})
 
-	out := renderTranscript(m.activeSession().convo, false, "", m.bodyInnerWidth())
+	out := renderTranscript(m.activeSession().convo, false, "", m.bodyInnerWidth(), m.currentAgent().Accent)
 	plain := ansiEscape.ReplaceAllString(out, "")
 	lines := strings.Split(plain, "\n")
 
@@ -294,6 +294,32 @@ func TestStreamingIndicatorUnderLatestMessage(t *testing.T) {
 	out := ansiEscape.ReplaceAllString(m.View(), "")
 	if strings.Contains(out, "streaming…") {
 		t.Errorf("indicator still shown after stream ended:\n%s", out)
+	}
+}
+
+// TestStreamingFooterShowsEscInterruptLegend verifies the footer's bottom-left
+// streaming status carries the "esc interrupt" command legend to the right of
+// the animated indicator, and that it disappears once the stream ends.
+func TestStreamingFooterShowsEscInterruptLegend(t *testing.T) {
+	m := newTestModelInChat()
+	m.activeSession().streaming = true
+
+	plain := ansiEscape.ReplaceAllString(m.renderFooter(m.bodyInnerWidth()), "")
+	if !strings.Contains(plain, "esc interrupt") {
+		t.Errorf("streaming footer missing the esc interrupt legend: %q", plain)
+	}
+	// The legend sits to the right of the streaming status text, which itself
+	// follows the spinner.
+	statusIdx := strings.Index(plain, "streaming…")
+	legendIdx := strings.Index(plain, "esc interrupt")
+	if statusIdx < 0 || legendIdx <= statusIdx {
+		t.Errorf("legend not placed right of the streaming status: %q", plain)
+	}
+
+	m.activeSession().streaming = false
+	plain = ansiEscape.ReplaceAllString(m.renderFooter(m.bodyInnerWidth()), "")
+	if strings.Contains(plain, "esc interrupt") {
+		t.Errorf("legend still shown after the stream ended: %q", plain)
 	}
 }
 

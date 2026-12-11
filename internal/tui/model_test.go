@@ -220,6 +220,103 @@ func TestEnterBlockedWhileStreaming(t *testing.T) {
 	}
 }
 
+// TestEscInterruptsStream verifies esc aborts an in-flight stream: the session
+// stops streaming, no error is recorded, and the empty assistant turn opened
+// for the aborted stream is trimmed while the user turn stays.
+func TestEscInterruptsStream(t *testing.T) {
+	m := newTestModel()
+	m.activeSession().convo.Add(chat.Message{Role: chat.RoleUser, Blocks: []chat.Block{
+		chat.TextBlock{Text: "hello"},
+	}})
+	m.activeSession().convo.Add(chat.Message{Role: chat.RoleAssistant})
+	m.activeSession().streaming = true
+
+	m, _ = upd(m, tea.KeyMsg{Type: tea.KeyEsc})
+	if m.activeSession().streaming {
+		t.Error("esc did not stop the stream")
+	}
+	if m.activeSession().errText != "" {
+		t.Errorf("interrupt recorded an error: %q", m.activeSession().errText)
+	}
+	if got := m.activeSession().convo.Len(); got != 1 {
+		t.Errorf("history after interrupt = %d messages, want 1 (user turn kept, empty assistant trimmed)", got)
+	}
+	// The footer no longer carries the streaming status or its legend.
+	plain := ansiEscape.ReplaceAllString(m.renderFooter(m.bodyInnerWidth()), "")
+	if strings.Contains(plain, "esc interrupt") {
+		t.Errorf("interrupt legend still shown after the stream ended: %q", plain)
+	}
+}
+
+// TestEscInterruptsLiveStream drives a real (mock) stream and interrupts it
+// with esc mid-flight: the model settles idle with no error, and events from
+// the aborted stream's generation are discarded instead of leaking into the
+// conversation.
+func TestEscInterruptsLiveStream(t *testing.T) {
+	m := New(llm.NewMock(5*time.Millisecond), chat.NewConversation("be helpful"))
+	m, _ = upd(m, tea.WindowSizeMsg{Width: 80, Height: 24})
+	m = typeRunes(m, "hello")
+	m, _ = upd(m, tea.KeyMsg{Type: tea.KeyEnter})
+	if !m.activeSession().streaming {
+		t.Fatal("stream not in flight after submit")
+	}
+	abortedGen := m.activeSession().streamGen
+
+	m, _ = upd(m, tea.KeyMsg{Type: tea.KeyEsc})
+	if m.activeSession().streaming {
+		t.Fatal("esc did not stop the stream")
+	}
+	if m.activeSession().errText != "" {
+		t.Errorf("interrupt surfaced an error: %q", m.activeSession().errText)
+	}
+
+	// An event from the aborted stream's generation must not reach the
+	// conversation, even though the cancelled client may still deliver it.
+	before := m.activeSession().convo.Len()
+	m, _ = upd(m, eventMsg{id: m.sessions[0].id, gen: abortedGen, ev: llm.Event{
+		Type: llm.EventToken, Token: "stale",
+	}})
+	if got := m.activeSession().convo.Len(); got != before {
+		t.Errorf("stale event changed history: %d -> %d", before, got)
+	}
+
+	// A fresh prompt after the interrupt streams normally again: the session's
+	// context was replaced, so the cancelled stream does not poison it.
+	m = typeRunes(m, "again")
+	m, cmd := upd(m, tea.KeyMsg{Type: tea.KeyEnter})
+	m = pump(t, m, cmd)
+	if m.activeSession().streaming {
+		t.Fatal("still streaming after the follow-up pump")
+	}
+	if m.activeSession().errText != "" {
+		t.Errorf("follow-up stream surfaced an error: %q", m.activeSession().errText)
+	}
+	// History: user "hello", user "again", plus the streamed reply.
+	if got := m.activeSession().convo.Len(); got != 3 {
+		t.Errorf("history after follow-up stream = %d messages, want 3", got)
+	}
+}
+
+// TestEscDismissesSlashMenuWhileStreaming verifies the slash menu keeps its
+// esc-to-dismiss behaviour while a stream is in flight: esc closes the menu
+// instead of interrupting the stream.
+func TestEscDismissesSlashMenuWhileStreaming(t *testing.T) {
+	m := newTestModelInChat()
+	m.activeSession().streaming = true
+	m = typeRunes(m, "/")
+	if !m.slashMenuOpen() {
+		t.Fatal("slash menu did not open")
+	}
+
+	m, _ = upd(m, tea.KeyMsg{Type: tea.KeyEsc})
+	if !m.activeSession().streaming {
+		t.Error("esc interrupted the stream while the slash menu was open")
+	}
+	if m.slashMenuOpen() {
+		t.Error("esc did not dismiss the slash menu")
+	}
+}
+
 // TestAltEnterInsertsNewline verifies alt+enter reaches the textarea instead of
 // submitting the message.
 func TestAltEnterInsertsNewline(t *testing.T) {

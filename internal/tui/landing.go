@@ -27,6 +27,11 @@ const versionBottomPadding = 1
 // screen (see landingComposerBandWidth).
 const landingTextareaWidth = 72
 
+// landingComposerPlaceholder is the hint drawn inside the landing view's
+// composer while it is empty. It is landing-only: the chat composer carries no
+// placeholder (see renderComposer).
+const landingComposerPlaceholder = "Ask anything..."
+
 // landingBanner is the app name on the landing view, drawn with the Silkscreen
 // pixel font at size 8 — one font pixel per terminal cell, █ for ink:
 // "go-" in the user colour and "promptly" in the assistant colour (the split

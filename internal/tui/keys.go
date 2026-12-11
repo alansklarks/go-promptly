@@ -26,6 +26,14 @@ func (m Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m.handlePaletteKey(msg)
 	}
 
+	// While a prompt is streaming, esc interrupts it — the footer status shows
+	// the "esc interrupt" legend next to the spinner to advertise this. The
+	// slash menu keeps its own esc-to-dismiss handling, so it takes priority
+	// while open (handleInputKey).
+	if msg.Type == tea.KeyEsc && m.activeSession().streaming && !m.slashMenuOpen() {
+		return m.interruptStream()
+	}
+
 	switch msg.Type {
 	case tea.KeyCtrlT:
 		return m, m.addTab()
@@ -52,6 +60,14 @@ func (m Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			m.resize()
 		}
 		return m, cmd
+
+	case tea.KeyShiftTab:
+		// Cycle the assistant agent (see agents.go). Handled here, before the
+		// focus routing, so it works wherever a textarea is focused — the
+		// landing composer and the chat composer — and from the transcript
+		// too. The active agent's accent colour repaints the accent surfaces.
+		m.cycleAgent()
+		return m, nil
 	}
 
 	if m.focusInput {
@@ -198,11 +214,18 @@ func (m Model) runCommand(text string) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
-// handleEvent applies one streamed event to the session that owns it.
-func (m Model) handleEvent(id int, ev llm.Event) (tea.Model, tea.Cmd) {
+// handleEvent applies one streamed event to the session that owns it. Events
+// from a superseded stream generation (an esc-interrupted stream, or one
+// replaced by a newer stream) are discarded: the session has moved on, and the
+// stale events must not touch its conversation or state.
+func (m Model) handleEvent(id, gen int, ev llm.Event) (tea.Model, tea.Cmd) {
 	idx := m.sessionIndex(id)
 	if idx < 0 {
 		// The tab was closed after the event was dispatched; ignore it.
+		return m, nil
+	}
+	if m.sessions[idx].streamGen != gen {
+		// The event belongs to a stream this session has moved past; ignore it.
 		return m, nil
 	}
 	s := m.sessions[idx]
@@ -212,14 +235,14 @@ func (m Model) handleEvent(id int, ev llm.Event) (tea.Model, tea.Cmd) {
 		if idx == m.active {
 			m.refreshTranscript()
 		}
-		return m, m.readEvents(id, s.events)
+		return m, m.readEvents(id, gen, s.events)
 
 	case llm.EventToolCall:
 		s.convo.AppendAssistantBlock(ev.Call)
 		if idx == m.active {
 			m.refreshTranscript()
 		}
-		return m, m.readEvents(id, s.events)
+		return m, m.readEvents(id, gen, s.events)
 
 	case llm.EventDone:
 		s.streaming = false

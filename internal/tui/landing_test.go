@@ -148,6 +148,33 @@ func TestLandingComposerMatchesChatComposerStyle(t *testing.T) {
 	})
 }
 
+// TestLandingComposerPlaceholder verifies the landing view's composer carries
+// the placeholder hint while it is empty, and that the hint is landing-only:
+// the chat composer shows no placeholder, and typing over the hint replaces it.
+func TestLandingComposerPlaceholder(t *testing.T) {
+	m := newTestModel()
+	// The landing composer shows the hint while empty.
+	plain := ansiEscape.ReplaceAllString(m.renderComposer(m.landingComposerBandWidth()), "")
+	if !strings.Contains(plain, landingComposerPlaceholder) {
+		t.Errorf("landing composer is missing the placeholder %q: %q", landingComposerPlaceholder, plain)
+	}
+
+	// Typing over the hint replaces it: the placeholder is gone once the
+	// composer holds text.
+	m = typeRunes(m, "x")
+	plain = ansiEscape.ReplaceAllString(m.renderComposer(m.landingComposerBandWidth()), "")
+	if strings.Contains(plain, landingComposerPlaceholder) {
+		t.Error("landing composer still shows the placeholder after typing")
+	}
+
+	// The hint is landing-only: the chat composer carries no placeholder.
+	inChat := newTestModelInChat()
+	plain = ansiEscape.ReplaceAllString(inChat.renderInput(), "")
+	if strings.Contains(plain, landingComposerPlaceholder) {
+		t.Error("chat composer shows the landing placeholder")
+	}
+}
+
 // TestLandingViewFitsWindow verifies the landing view fills exactly the window:
 // it is centred vertically with blank rows above and below, and never overflows
 // the screen height.

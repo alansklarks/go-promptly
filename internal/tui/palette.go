@@ -260,7 +260,7 @@ func (m Model) renderPaletteDialog() string {
 		}
 		end := min(start+visible, len(filtered))
 		for i := start; i < end; i++ {
-			rows = append(rows, renderPaletteRow(filtered[i], i == m.palette.cursor, inner))
+			rows = append(rows, renderPaletteRow(filtered[i], i == m.palette.cursor, inner, m.currentAgent().Accent))
 		}
 	}
 
@@ -315,13 +315,13 @@ func (m Model) paletteEscHintHit(x, y int) bool {
 
 // renderPaletteRow draws one command row, highlighting the selection with the
 // palette's blue band. The selected row opens with the same accent sliver the
-// composer uses, so the highlight reads as an active band rather than a
-// floating arrow. Rows are truncated to the dialog's inner width so the dialog
-// never wraps.
-func renderPaletteRow(cmd command, selected bool, width int) string {
+// composer uses — tinted with the active agent's colour — so the highlight
+// reads as an active band rather than a floating arrow. Rows are truncated to
+// the dialog's inner width so the dialog never wraps.
+func renderPaletteRow(cmd command, selected bool, width int, accent lipgloss.TerminalColor) string {
 	var row string
 	if selected {
-		row = stylePaletteSelectedAccent.Render("▌") +
+		row = accentStyle(accent, colorPaletteSelectBg).Render("▌") +
 			stylePaletteSelectedBand.Render(" ") +
 			stylePaletteSelectedName.Render(cmd.name) +
 			stylePaletteSelectedDesc.Render("  "+cmd.description)

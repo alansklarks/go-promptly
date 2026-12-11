@@ -296,7 +296,7 @@ func (m Model) renderSlashMenu(width int) string {
 			nameStyle = styleSlashSelectedName
 			descStyle = styleSlashSelectedDesc
 		}
-		line := composerAccent.Render(accent) +
+		line := accentStyle(m.currentAgent().Accent, colorInputBg).Render(accent) +
 			styleComposerBand.Render(pad+nameStyle.Render(cmd.name)+
 				descStyle.Render("  "+cmd.description)+pad)
 		rows = append(rows, line)
@@ -306,9 +306,20 @@ func (m Model) renderSlashMenu(width int) string {
 
 // renderComposer draws the composer at the given total band width: the left
 // accent glyph column, the textarea's lines banded in the composer colour, and
-// the band painted edge to edge. The chat layout and the landing view share it,
-// so the composer looks identical in both; only the width differs.
+// the band painted edge to edge. The chat layout and the landing view share it;
+// only the width and the placeholder differ (see below).
 func (m Model) renderComposer(bandWidth int) string {
+	// The landing composer carries a placeholder hint while empty; the chat
+	// composer does not. Derive the field from the active session's landing
+	// state here — the single point both layouts render through — so the hint
+	// appears on the landing view and disappears with the first submit, with
+	// no state to keep in sync. The textarea itself only draws the placeholder
+	// while its value is empty.
+	m.input.Placeholder = ""
+	if m.activeSession().landing {
+		m.input.Placeholder = landingComposerPlaceholder
+	}
+
 	// The accent sits flush against the composer band: its cell carries the
 	// band colour so only the glyph itself is visible, with no black column
 	// between the accent and the textarea.
@@ -316,7 +327,7 @@ func (m Model) renderComposer(bandWidth int) string {
 	if m.focusInput {
 		accent = "▌"
 	}
-	lead := composerAccent.Render(accent)
+	lead := accentStyle(m.currentAgent().Accent, colorInputBg).Render(accent)
 	// Repeat the accent lead on every composer line so the accent runs down the
 	// full height while the band starts to its right.
 	lines := strings.Split(m.input.View(), "\n")
@@ -335,7 +346,12 @@ func (m Model) renderStatus() string {
 	s := m.activeSession()
 	switch {
 	case s.streaming:
-		return m.spinner.View() + " streaming…"
+		// The streaming status carries the "esc interrupt" command legend to
+		// the right of the animated indicator, styled like the footer's other
+		// key hints: the key in the help-key style, its action in the help
+		// description style, separated by the same double space.
+		return m.spinner.View() + " streaming…  " +
+			styleHelpKey.Render("esc") + " " + styleHelpDesc.Render("interrupt")
 	case s.errText != "":
 		return styleError.Render("error: " + s.errText)
 	default:
@@ -344,11 +360,12 @@ func (m Model) renderStatus() string {
 	}
 }
 
-// renderHelp builds the key hints that fit within maxWidth. Only the command
-// palette hint is shown; the hint is dropped entirely when maxWidth cannot
-// hold it, so the footer never wraps onto a second line.
+// renderHelp builds the key hints that fit within maxWidth, in list order.
+// Hints are dropped from the end when maxWidth cannot hold them all, so the
+// footer never wraps onto a second line.
 func (m Model) renderHelp(maxWidth int) string {
 	keys := []struct{ key, desc string }{
+		{"shift+tab", "agents"},
 		{"ctrl+p", "commands"},
 	}
 	parts := make([]string, 0, len(keys))
@@ -368,7 +385,9 @@ func (m Model) renderHelp(maxWidth int) string {
 // renderTranscript renders the conversation history for the viewport.
 // spinner is the current frame of the streaming indicator, shown beneath the
 // latest message while streaming. width is the terminal width in columns.
-func renderTranscript(convo *chat.Conversation, streaming bool, spinner string, width int) string {
+// accent is the active agent's accent colour (see agents.go), painted on the
+// user turns' left accent.
+func renderTranscript(convo *chat.Conversation, streaming bool, spinner string, width int, accent lipgloss.TerminalColor) string {
 	msgs := convo.Messages()
 	if len(msgs) == 0 {
 		return ""
@@ -385,7 +404,7 @@ func renderTranscript(convo *chat.Conversation, streaming bool, spinner string, 
 		if msg.Role == chat.RoleUser {
 			// User turns reuse the composer's box: band background and left
 			// accent, so the "you ›" label is redundant.
-			lines = renderUserMessage(msg, width, cursor)
+			lines = renderUserMessage(msg, width, cursor, accent)
 		} else if msg.Role == chat.RoleAssistant {
 			lines = renderMessage(msg, assistantWrap, cursor)
 		} else {
@@ -419,23 +438,23 @@ func renderTranscript(convo *chat.Conversation, streaming bool, spinner string, 
 }
 
 // renderUserMessage draws a user turn as the same band the composer uses: a
-// flush left accent, the input background, and the same vertical and
-// horizontal padding the textarea gets. The band spans the transcript width so
-// it reads as a box.
-func renderUserMessage(msg chat.Message, width int, streamingCursor bool) []string {
+// flush left accent tinted with the active agent's colour, the input
+// background, and the same vertical and horizontal padding the textarea gets.
+// The band spans the transcript width so it reads as a box.
+func renderUserMessage(msg chat.Message, width int, streamingCursor bool, accent lipgloss.TerminalColor) []string {
 	contentWidth := max(1, width-composerChromeWidth)
 	wrap := lipgloss.NewStyle().Width(contentWidth)
 	content := renderContent(msg, wrap, streamingCursor)
 
-	accent := composerAccent.Render("▌")
+	accentGlyph := accentStyle(accent, colorInputBg).Render("▌")
 	pad := strings.Repeat(" ", composerPadding)
-	blank := accent + styleComposerBand.Render(pad+pad)
+	blank := accentGlyph + styleComposerBand.Render(pad+pad)
 	lines := make([]string, 0, len(content)+composerVerticalPadding*2)
 	for range composerVerticalPadding {
 		lines = append(lines, blank)
 	}
 	for _, line := range content {
-		lines = append(lines, accent+styleComposerBand.Render(pad+line+pad))
+		lines = append(lines, accentGlyph+styleComposerBand.Render(pad+line+pad))
 	}
 	for range composerVerticalPadding {
 		lines = append(lines, blank)
