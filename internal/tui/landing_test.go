@@ -213,7 +213,7 @@ func TestLandingViewHorizontalCentring(t *testing.T) {
 // TestLandingComposerIsHorizontallyCentred verifies the landing composer's
 // textarea is the centred element: it sits with equal margins on both sides of
 // the screen on even-width terminals, and within one column on odd-width ones
-// (an 80-column box cannot split an odd screen exactly). The accent column is
+// (an even-width box cannot split an odd screen exactly). The accent column is
 // chrome that consumes one column of the left margin, so centring the
 // accent+textarea block centres the textarea itself.
 func TestLandingComposerIsHorizontallyCentred(t *testing.T) {

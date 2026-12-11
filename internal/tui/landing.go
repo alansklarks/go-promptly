@@ -25,7 +25,7 @@ const versionBottomPadding = 1
 // landing view. The composer is drawn at this width on terminals wide enough to
 // hold it and narrowed to fit on terminals too narrow, so it never overflows the
 // screen (see landingComposerBandWidth).
-const landingTextareaWidth = 80
+const landingTextareaWidth = 72
 
 // landingBanner is the app name on the landing view, drawn with the Silkscreen
 // pixel font at size 8 — one font pixel per terminal cell, █ for ink:
