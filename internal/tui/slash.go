@@ -74,13 +74,13 @@ func (m Model) slashCommands() []slashCommand {
 			run:         func(m *Model) tea.Cmd { return m.addTab() },
 		},
 	}
-	if len(m.sessions) > 1 {
-		cmds = append(cmds, slashCommand{
-			name:        "/close",
-			description: "close the current chat tab",
-			run:         func(m *Model) tea.Cmd { return m.closeTab(m.active) },
-		})
-	}
+	// /close is offered with a single tab too: closing the last tab resets it
+	// to the landing screen (see Model.closeTab).
+	cmds = append(cmds, slashCommand{
+		name:        "/close",
+		description: "close the current chat tab",
+		run:         func(m *Model) tea.Cmd { return m.closeTab(m.active) },
+	})
 	cmds = append(cmds, slashCommand{
 		name:        "/quit",
 		aliases:     []string{"/exit", "/q"},

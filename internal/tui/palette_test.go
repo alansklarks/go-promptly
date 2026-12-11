@@ -50,7 +50,7 @@ func TestPaletteListsCommands(t *testing.T) {
 // backspace removes them; the composer never sees the keys.
 func TestPaletteTypingFilters(t *testing.T) {
 	m := newTestModel()
-	m, _ = upd(m, tea.KeyMsg{Type: tea.KeyCtrlT}) // close tab becomes available
+	m, _ = upd(m, tea.KeyMsg{Type: tea.KeyCtrlT}) // second tab
 	m, _ = upd(m, tea.KeyMsg{Type: tea.KeyCtrlP})
 
 	m = typeRunes(m, "clos")

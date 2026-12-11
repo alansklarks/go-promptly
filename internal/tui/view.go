@@ -156,9 +156,9 @@ func tabLabel(i int) string { return fmt.Sprintf("chat %d", i+1) }
 // tabText returns the label surrounded by fixed-width slots. A streaming tab
 // shows an indicator in the leading slot; otherwise it stays blank. The
 // trailing slot is blank normally and shows the "x" affordance while the
-// pointer is over a closable tab. Reserving fixed-width slots keeps the tab
-// strip from shifting as streams start or the pointer moves, which would
-// otherwise move the "+" out from under a click.
+// pointer is over the tab. Reserving fixed-width slots keeps the tab strip
+// from shifting as streams start or the pointer moves, which would otherwise
+// move the "+" out from under a click.
 func (m Model) tabText(i int) string {
 	lead := "  "
 	if i >= 0 && i < len(m.sessions) && m.sessions[i].streaming {
@@ -168,7 +168,7 @@ func (m Model) tabText(i int) string {
 		lead = ansi.Strip(m.spinner.View())
 	}
 	label := tabLabel(i)
-	if len(m.sessions) > 1 && i == m.hover {
+	if i == m.hover {
 		return lead + label + " x"
 	}
 	return lead + label + "  "
@@ -197,9 +197,11 @@ func (m Model) tabAt(x int) (index int, add bool) {
 }
 
 // closeAt reports whether x is over the close affordance of the hovered tab.
-// The "x" and its trailing padding form the click target.
+// The "x" and its trailing padding form the click target. The sole tab is
+// closable too: closing it resets the session to the landing screen (see
+// Model.closeTab).
 func (m Model) closeAt(x int) (int, bool) {
-	if len(m.sessions) <= 1 || m.hover < 0 || m.hover >= len(m.sessions) {
+	if m.hover < 0 || m.hover >= len(m.sessions) {
 		return -1, false
 	}
 	pos := 0

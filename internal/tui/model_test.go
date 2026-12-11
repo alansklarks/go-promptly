@@ -596,12 +596,20 @@ func TestClickingCloseXClosesTab(t *testing.T) {
 	}
 }
 
-// TestLastTabCannotBeClosed verifies the app always keeps one chat session.
-func TestLastTabCannotBeClosed(t *testing.T) {
-	m := newTestModel()
+// TestClosingLastTabReturnsToLanding verifies closing the sole tab resets it
+// to the landing screen: the close affordance appears on hover, clicking it
+// clears the history, empties the composer and brings the landing view back.
+func TestClosingLastTabReturnsToLanding(t *testing.T) {
+	m := newTestModelInChat()
+	m.activeSession().convo.Add(chat.Message{Role: chat.RoleUser, Blocks: []chat.Block{
+		chat.TextBlock{Text: "hello"},
+	}})
+	m = typeRunes(m, "a draft")
+
+	// The sole tab shows the close affordance while hovered.
 	m = hoverTab(m, 0)
-	if plain := ansiEscape.ReplaceAllString(m.renderTabs(), ""); strings.Contains(plain, "chat 1 x") {
-		t.Errorf("sole tab shows a close control: %q", plain)
+	if plain := ansiEscape.ReplaceAllString(m.renderTabs(), ""); !strings.Contains(plain, "chat 1 x") {
+		t.Fatalf("hovered sole tab does not show a close control: %q", plain)
 	}
 
 	m, _ = upd(m, tea.MouseMsg{
@@ -611,7 +619,83 @@ func TestLastTabCannotBeClosed(t *testing.T) {
 		Button: tea.MouseButtonLeft,
 	})
 	if len(m.sessions) != 1 {
-		t.Errorf("sessions after clicking sole tab = %d, want 1", len(m.sessions))
+		t.Fatalf("sessions after closing sole tab = %d, want 1", len(m.sessions))
+	}
+	if !m.activeSession().landing {
+		t.Fatal("closing the sole tab did not return to the landing screen")
+	}
+	if got := m.activeSession().convo.Len(); got != 0 {
+		t.Errorf("history after closing sole tab = %d, want 0", got)
+	}
+	if m.input.Value() != "" {
+		t.Errorf("composer kept the closed tab's draft: %q", m.input.Value())
+	}
+	// The landing view is up: the banner is drawn and the tab strip is hidden
+	// again with only one session open.
+	if plain := ansiEscape.ReplaceAllString(m.View(), ""); strings.Contains(plain, "chat 1") {
+		t.Errorf("tab strip still rendered after closing sole tab: %q", plain)
+	}
+}
+
+// TestClosingLastTabMidStreamDiscardsEvents drives a real (mock) stream and
+// closes the sole tab mid-flight: the stream is cancelled, its events are
+// discarded, and the session lands on the landing screen with an empty
+// history. A fresh prompt afterwards streams normally again.
+func TestClosingLastTabMidStreamDiscardsEvents(t *testing.T) {
+	m := New(llm.NewMock(5*time.Millisecond), chat.NewConversation("be helpful"))
+	m, _ = upd(m, tea.WindowSizeMsg{Width: 80, Height: 24})
+	m = typeRunes(m, "hello")
+	m, _ = upd(m, tea.KeyMsg{Type: tea.KeyEnter})
+	if !m.activeSession().streaming {
+		t.Fatal("stream not in flight after submit")
+	}
+	closedGen := m.activeSession().streamGen
+
+	// Click the sole tab's "x" while its stream is in flight.
+	m = hoverTab(m, 0)
+	m, _ = upd(m, tea.MouseMsg{
+		X:      m.tabWidth(0) - 2,
+		Y:      0,
+		Action: tea.MouseActionPress,
+		Button: tea.MouseButtonLeft,
+	})
+	if !m.activeSession().landing {
+		t.Fatal("closing the sole tab mid-stream did not return to the landing screen")
+	}
+	if m.activeSession().streaming {
+		t.Fatal("session still marked streaming after close")
+	}
+	if got := m.activeSession().convo.Len(); got != 0 {
+		t.Errorf("history after closing mid-stream = %d, want 0", got)
+	}
+
+	// An event from the cancelled stream's generation must not reach the
+	// conversation, even though the cancelled client may still deliver it.
+	before := m.activeSession().convo.Len()
+	m, _ = upd(m, eventMsg{id: m.sessions[0].id, gen: closedGen, ev: llm.Event{
+		Type: llm.EventToken, Token: "stale",
+	}})
+	if got := m.activeSession().convo.Len(); got != before {
+		t.Errorf("stale event changed history: %d -> %d", before, got)
+	}
+
+	// A fresh prompt after the close streams normally again: the session's
+	// context was replaced, so the cancelled stream does not poison it.
+	m = typeRunes(m, "again")
+	m, cmd := upd(m, tea.KeyMsg{Type: tea.KeyEnter})
+	m = pump(t, m, cmd)
+	if m.activeSession().streaming {
+		t.Fatal("still streaming after the follow-up pump")
+	}
+	if m.activeSession().errText != "" {
+		t.Errorf("follow-up stream surfaced an error: %q", m.activeSession().errText)
+	}
+	if m.activeSession().landing {
+		t.Error("follow-up prompt did not end the landing view")
+	}
+	// History: user "again" plus the streamed reply.
+	if got := m.activeSession().convo.Len(); got != 2 {
+		t.Errorf("history after follow-up stream = %d messages, want 2", got)
 	}
 }
 

@@ -59,8 +59,9 @@ palette selection all repaint as you switch. The agent list lives in
 Each tab is an independent chat session with its own history, draft and
 scroll position. Click a tab (or use ctrl+left/right) to switch, and click the
 `+` at the right of the tab strip (or press ctrl+t) to add a new session.
-Hovering a tab reveals a trailing `x`; click it to close that session. The last
-remaining tab is kept open.
+Hovering a tab reveals a trailing `x`; click it to close that session. Closing
+the last remaining tab returns you to the landing screen, ready for a fresh
+conversation.
 
 Typing `/` in the composer opens a command menu above the input. Keep typing
 to filter it, use `↑/↓` to choose, and press enter to run the highlighted

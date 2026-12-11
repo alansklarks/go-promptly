@@ -316,12 +316,16 @@ func (m *Model) addTab() tea.Cmd {
 	return nil
 }
 
-// closeTab removes a session and selects a neighbour. The final tab is kept:
-// the app always has a chat to return to. Closing cancels that session's
-// in-flight stream, if any.
+// closeTab removes a session and selects a neighbour. Closing the final tab
+// instead resets it to its landing screen (see resetToLanding), so the app
+// always has a chat to return to. Closing cancels the session's in-flight
+// stream, if any.
 func (m *Model) closeTab(idx int) tea.Cmd {
-	if len(m.sessions) <= 1 || idx < 0 || idx >= len(m.sessions) {
+	if idx < 0 || idx >= len(m.sessions) {
 		return nil
+	}
+	if len(m.sessions) == 1 {
+		return m.resetToLanding()
 	}
 	closing := m.sessions[idx]
 	closing.cancel()
@@ -349,6 +353,43 @@ func (m *Model) closeTab(idx int) tea.Cmd {
 	if inputChanged {
 		m.resetSlashMenu()
 	}
+	if !m.focusInput {
+		m.focusInput = true
+		m.resize()
+		return m.input.Focus()
+	}
+	m.resize()
+	return nil
+}
+
+// resetToLanding resets the sole session to its landing state: the
+// conversation is cleared, any in-flight stream is cancelled (its trailing
+// events discarded by the generation bump, the orphaned channel drained so
+// the cancelled client's sends never block — the same dance interruptStream
+// performs), the composer and draft are emptied, and the landing view is shown
+// again. Closing the final tab does this instead of removing the last session,
+// so the app always has a chat to return to.
+func (m *Model) resetToLanding() tea.Cmd {
+	s := m.activeSession()
+	if orphan := s.events; orphan != nil {
+		go func() {
+			for range orphan {
+			}
+		}()
+	}
+	s.cancel()
+	s.ctx, s.cancel = context.WithCancel(m.ctx)
+	s.streamGen++
+	s.streaming = false
+	s.events = nil
+	s.errText = ""
+	s.convo.Clear()
+	s.draft = ""
+	s.landing = true
+
+	m.hover = -1
+	m.input.Reset()
+	m.resetSlashMenu()
 	if !m.focusInput {
 		m.focusInput = true
 		m.resize()

@@ -51,8 +51,8 @@ type command struct {
 }
 
 // paletteState is the command palette dialog's state. The command list is
-// rebuilt whenever the palette opens, because tab-dependent entries (close
-// tab, switch to chat N) reflect the current tab count.
+// rebuilt whenever the palette opens, because tab-dependent entries (switch to
+// chat N) reflect the current tab count.
 type paletteState struct {
 	open     bool
 	filter   string
@@ -115,13 +115,13 @@ func (m *Model) buildCommands() []command {
 			run:         func(m *Model) tea.Cmd { return m.addTab() },
 		},
 	}
-	if len(m.sessions) > 1 {
-		cmds = append(cmds, command{
-			name:        "close tab",
-			description: "close the current chat tab",
-			run:         func(m *Model) tea.Cmd { return m.closeTab(m.active) },
-		})
-	}
+	// The close-tab entry is offered with a single tab too: closing the last
+	// tab resets it to the landing screen (see Model.closeTab).
+	cmds = append(cmds, command{
+		name:        "close tab",
+		description: "close the current chat tab",
+		run:         func(m *Model) tea.Cmd { return m.closeTab(m.active) },
+	})
 	for i := range m.sessions {
 		idx := i
 		cmds = append(cmds, command{

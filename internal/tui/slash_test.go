@@ -70,8 +70,8 @@ func TestSlashMenuOpensAboveComposer(t *testing.T) {
 func TestSlashMenuFiltersAndNavigates(t *testing.T) {
 	m := newTestModelInChat()
 	m = typeRunes(m, "/")
-	if got := len(m.filteredSlashCommands()); got != 3 {
-		t.Fatalf("unfiltered command count = %d, want 3", got)
+	if got := len(m.filteredSlashCommands()); got != 4 {
+		t.Fatalf("unfiltered command count = %d, want 4", got)
 	}
 
 	m, _ = upd(m, tea.KeyMsg{Type: tea.KeyDown})
@@ -85,8 +85,8 @@ func TestSlashMenuFiltersAndNavigates(t *testing.T) {
 
 	m = typeRunes(m, "cl")
 	filtered := m.filteredSlashCommands()
-	if len(filtered) != 1 || filtered[0].name != "/clear" {
-		t.Fatalf("filter /cl matched %d commands, want just /clear", len(filtered))
+	if len(filtered) != 2 || filtered[0].name != "/clear" || filtered[1].name != "/close" {
+		t.Fatalf("filter /cl matched %d commands, want /clear then /close", len(filtered))
 	}
 
 	m, _ = upd(m, tea.KeyMsg{Type: tea.KeyEsc})
@@ -193,18 +193,22 @@ func TestSlashMenuRunsCommands(t *testing.T) {
 	}
 }
 
-// TestSlashMenuCloseCommandAppearsWithMultipleTabs verifies tab-aware
-// commands join the menu only when they make sense.
-func TestSlashMenuCloseCommandAppearsWithMultipleTabs(t *testing.T) {
+// TestSlashMenuCloseCommandAlwaysOffered verifies /close joins the menu with a
+// single tab too: closing the last tab resets it to the landing screen.
+func TestSlashMenuCloseCommandAlwaysOffered(t *testing.T) {
 	m := newTestModel()
+	found := false
 	for _, cmd := range m.slashCommands() {
 		if cmd.name == "/close" {
-			t.Fatal("/close is offered with only one tab")
+			found = true
 		}
+	}
+	if !found {
+		t.Fatal("/close is missing with a single tab")
 	}
 
 	m, _ = upd(m, tea.KeyMsg{Type: tea.KeyCtrlT})
-	found := false
+	found = false
 	for _, cmd := range m.slashCommands() {
 		if cmd.name == "/close" {
 			found = true
