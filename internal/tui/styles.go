@@ -41,13 +41,13 @@ var (
 	styleMuted = lipgloss.NewStyle().
 			Foreground(colorMuted)
 
-	// styleCornerStamp is the style shared by the landing screen's two corner
-	// stamps: the workspace label at the bottom-left (see overlayWorkspace)
-	// and the application version at the bottom-right (see overlayVersion).
-	// It carries the app background alongside the muted foreground so the
-	// stamps' cells match the screen instead of showing the terminal's default
-	// background (the stamps' own resets would otherwise clear whatever
-	// background was active).
+	// styleCornerStamp is the style of the landing screen's muted stamps: the
+	// workspace label at the left end of the legend line (see renderLegend)
+	// and the application version at the bottom-right corner (see
+	// overlayVersion). It carries the app background alongside the muted
+	// foreground so the stamps' cells match the screen instead of showing the
+	// terminal's default background (the stamps' own resets would otherwise
+	// clear whatever background was active).
 	styleCornerStamp = lipgloss.NewStyle().
 				Foreground(colorMuted).
 				Background(colorBg)

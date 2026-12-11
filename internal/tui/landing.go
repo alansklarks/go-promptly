@@ -16,21 +16,19 @@ import (
 // corner of the landing screen (see overlayVersion).
 const version = "1.0.0"
 
-// cornerPadding is the horizontal padding between a corner stamp and the
-// screen's edge on the landing view: the workspace stamp (bottom-left) starts
-// cornerPadding cells past the left edge and the version stamp (bottom-right)
-// ends cornerPadding cells short of the right edge, so neither sits flush
-// against the screen.
+// cornerPadding is the horizontal padding between the version stamp and the
+// screen's edge on the landing view: the stamp ends cornerPadding cells short
+// of the right edge, so it does not sit flush against the screen.
 const cornerPadding = 3
 
-// cornerBottomPadding is the vertical padding between the corner stamps and the
-// screen's bottom edge on the landing view: both sit on the row
-// cornerBottomPadding rows above the view's last row, so they do not sit flush
+// cornerBottomPadding is the vertical padding between the version stamp and the
+// screen's bottom edge on the landing view: it sits on the row
+// cornerBottomPadding rows above the view's last row, so it does not sit flush
 // against the bottom edge.
 const cornerBottomPadding = 1
 
-// workspaceLabel is the landing view's bottom-left corner stamp (see
-// overlayWorkspace): the current working directory with the home directory
+// workspaceLabel is the stamp at the left end of the landing view's legend line
+// (see renderLegend): the current working directory with the home directory
 // abbreviated to ~, plus ":<branch>" when the directory is inside a git
 // repository — e.g. "~/dev/myapp:main". It is computed once: the working
 // directory cannot change while the app runs.
@@ -144,12 +142,12 @@ func (m Model) landingContentHeight() int {
 }
 
 // renderLanding draws the landing view: the two-colour banner, the composer,
-// and the key-hint legend, the whole block centred on the screen, with the
-// workspace label stamped at the screen's bottom-left corner (see
-// overlayWorkspace) and the application version at the bottom-right (see
-// overlayVersion). Each tab shows its landing view until its own first prompt is
-// submitted; with more than one tab open, View keeps the tab strip visible above
-// it.
+// and the key-hint legend — whose line carries the workspace label at the
+// composer band's left edge opposite the hints (see renderLegend) — the whole
+// block centred on the screen, with the application version stamped at the
+// bottom-right corner (see overlayVersion). Each tab shows its landing view
+// until its own first prompt is submitted; with more than one tab open, View
+// keeps the tab strip visible above it.
 //
 // The slash menu opens over the banner rather than stacking above it (see
 // landingTitleBlock), so the view's height — and every row's position — stays
@@ -214,40 +212,12 @@ func (m Model) renderLanding() string {
 	for range bottom {
 		padded = append(padded, blank)
 	}
-	// The corner stamps go at the screen's bottom corners — the workspace label
-	// bottom-left, the version bottom-right — each inset cornerPadding cells
-	// from its edge and cornerBottomPadding rows above the bottom edge (see
-	// overlayWorkspace, overlayVersion) — after the background is painted, so
-	// their insets hold whatever the centred block's height.
+	// The version stamp goes at the screen's bottom-right corner, inset
+	// cornerPadding cells from the edge and cornerBottomPadding rows above the
+	// bottom edge (see overlayVersion) — after the background is painted, so
+	// its insets hold whatever the centred block's height.
 	view := paintBackground(strings.Join(padded, "\n"), colorBg)
-	view = overlayWorkspace(view, m.width)
 	return overlayVersion(view, m.width)
-}
-
-// overlayWorkspace stamps the workspace label (the current working directory
-// and, inside a git repository, its branch — see workspaceLabel) at the
-// bottom-left corner of the view, mirroring overlayVersion at the bottom-right:
-// the left end of the row cornerBottomPadding rows above the view's last row,
-// inset from the screen's left edge by cornerPadding. Only the cells the stamp
-// occupies are replaced (see spliceLine), so the view's height — and every
-// row's position — is unchanged. On terminals too narrow to hold the stamp and
-// its padding the view is returned untouched.
-func overlayWorkspace(view string, width int) string {
-	label := workspaceLabel()
-	if label == "" {
-		return view
-	}
-	stamp := styleCornerStamp.Render(label)
-	w := lipgloss.Width(stamp)
-	if width <= w+cornerPadding {
-		return view
-	}
-	lines := strings.Split(view, "\n")
-	// The stamp sits cornerBottomPadding rows above the bottom edge; on views
-	// too short to spare that many rows it falls on the first row.
-	row := max(0, len(lines)-1-cornerBottomPadding)
-	lines[row] = spliceLine(lines[row], cornerPadding, w, stamp)
-	return strings.Join(lines, "\n")
 }
 
 // overlayVersion stamps the application version ("v"+version) at the bottom-right
@@ -314,18 +284,24 @@ func renderBannerLines() []string {
 	return out
 }
 
-// renderLegend draws the key-hint legend beneath the composer, right-aligned to
-// the composer band so the hints sit flush with the band's right edge, mirroring
-// the chat layout's footer. renderBand paints the app background behind the
-// line so it never exposes the terminal default. It returns no lines when the
-// terminal is too narrow for any hint.
+// renderLegend draws the landing view's legend line beneath the composer: the
+// workspace label (the cwd:branch stamp — see workspaceLabel) at the band's
+// left edge — the textarea's bottom-left — and the key hints right-aligned to
+// the band's right edge, mirroring the chat layout's footer (renderFooter).
+// renderBand paints the app background behind the line so it never exposes the
+// terminal default, and truncates it on terminals too narrow to hold both ends.
 func (m Model) renderLegend() []string {
-	hint := m.renderHelp(m.landingComposerBandWidth())
-	if hint == "" {
-		return nil
+	width := m.landingComposerBandWidth()
+	left := styleCornerStamp.Render(workspaceLabel())
+	leftW := lipgloss.Width(left)
+	right := m.renderHelp(max(0, width-leftW-1))
+	line := left
+	if right != "" {
+		if gap := width - leftW - lipgloss.Width(right); gap >= 1 {
+			line = left + strings.Repeat(" ", gap) + right
+		}
 	}
-	pad := max(0, m.landingComposerBandWidth()-lipgloss.Width(hint))
-	return strings.Split(renderBand(strings.Repeat(" ", pad)+hint, colorBg, m.landingComposerBandWidth()), "\n")
+	return strings.Split(renderBand(line, colorBg, width), "\n")
 }
 
 // centerBlock centres a block of lines horizontally within width, keeping the

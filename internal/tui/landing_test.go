@@ -548,14 +548,13 @@ func TestLandingViewShowsVersionAtBottomRight(t *testing.T) {
 	}
 }
 
-// TestLandingViewShowsWorkspaceAtBottomLeft verifies the workspace label (the
-// current working directory and, inside a git repository, its branch) is
-// stamped at the bottom-left corner of the landing screen: the row
-// cornerBottomPadding rows above the view's bottom begins with the label, inset
-// from the screen's left edge by cornerPadding, and the view still fills
-// exactly the window. The chat layout carries the same label as the footer's
-// idle status (see TestChatFlowHeadless).
-func TestLandingViewShowsWorkspaceAtBottomLeft(t *testing.T) {
+// TestLandingViewShowsWorkspaceInLegendLine verifies the workspace label (the
+// current working directory and, inside a git repository, its branch) shares
+// the key-hint legend line beneath the composer: it sits at the band's left
+// edge — the textarea's bottom-left — opposite the right-aligned hints, and the
+// view still fills exactly the window. The chat layout carries the same label
+// as the footer's idle status (see TestChatFlowHeadless).
+func TestLandingViewShowsWorkspaceInLegendLine(t *testing.T) {
 	label := workspaceLabel()
 	if label == "" {
 		t.Skip("no workspace label: the working directory is unavailable")
@@ -567,19 +566,28 @@ func TestLandingViewShowsWorkspaceAtBottomLeft(t *testing.T) {
 	if len(lines) != m.height {
 		t.Fatalf("landing view has %d rows, want the window height %d", len(lines), m.height)
 	}
-	stampRow := lines[len(lines)-1-cornerBottomPadding]
-	if got := lipgloss.Width(stampRow); got != m.width {
-		t.Errorf("workspace row width = %d, want the screen width %d", got, m.width)
+
+	// The legend line carries both the workspace label and the key hints.
+	legend := -1
+	for i, line := range lines {
+		if strings.Contains(line, "ctrl+p commands") {
+			legend = i
+			break
+		}
 	}
-	// The label begins cornerPadding cells past the screen's left edge, so the
-	// plain stamp row begins with that many blank cells followed by the label.
-	if want := strings.Repeat(" ", cornerPadding) + label; !strings.HasPrefix(stampRow, want) {
-		t.Errorf("landing view's workspace row = %q, want it to begin with %q", stampRow, want)
+	if legend < 0 {
+		t.Fatal("landing view is missing the key-hint legend line")
 	}
-	// The bottom padding keeps the stamp off the view's last row: the stamp must
-	// not sit flush against the screen's bottom edge.
-	if last := lines[len(lines)-1]; strings.Contains(last, label) {
-		t.Errorf("workspace stamp sits on the bottom row = %q, want %d blank rows beneath it", last, cornerBottomPadding)
+	line := lines[legend]
+	if !strings.Contains(line, label) {
+		t.Errorf("legend line %q is missing the workspace label", line)
+	}
+
+	// The label sits at the composer band's left edge: the plain line begins
+	// with the band's centring margin, then the label.
+	band := m.landingComposerBandWidth()
+	if got, want := strings.Index(line, label), (m.width-band)/2; got != want {
+		t.Errorf("workspace label starts at column %d, want the band's left edge %d", got, want)
 	}
 }
 

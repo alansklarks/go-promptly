@@ -358,7 +358,7 @@ func (m Model) renderStatus() string {
 		return styleError.Render("error: " + s.errText)
 	default:
 		// The idle status is the workspace label — the same cwd:branch stamp
-		// as the landing screen's bottom-left corner (see landing.go).
+		// as the landing view's legend line (see landing.go).
 		return styleMuted.Render(workspaceLabel())
 	}
 }
