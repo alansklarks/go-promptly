@@ -124,9 +124,11 @@ func TestChatFlowHeadless(t *testing.T) {
 	}
 
 	// The rendered view must show both sides and the tool call. User turns are
-	// drawn as composer-style boxes, and assistant turns are unlabelled.
+	// drawn as composer-style boxes, and assistant turns are unlabelled. The
+	// footer's idle status is the workspace label (cwd:branch), not a message
+	// count.
 	view := m.View()
-	for _, want := range []string{"get_weather", "ready ·", "hello world"} {
+	for _, want := range []string{"get_weather", workspaceLabel(), "hello world"} {
 		if !strings.Contains(view, want) {
 			t.Errorf("view missing %q", want)
 		}
@@ -445,9 +447,6 @@ func TestNewTabOpensOnLandingScreen(t *testing.T) {
 	}
 	if !strings.Contains(plain, "chat 1") {
 		t.Error("new tab's landing page hides the tab strip")
-	}
-	if strings.Contains(plain, "ready ·") {
-		t.Error("new tab shows the chat footer instead of the landing screen")
 	}
 	// The landing page with the strip still fills exactly the window.
 	if lines := strings.Split(plain, "\n"); len(lines) != m.height {

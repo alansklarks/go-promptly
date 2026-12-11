@@ -39,7 +39,7 @@ func TestLandingViewIsInitialScreen(t *testing.T) {
 	}
 
 	// The chat layout must not leak into the landing view.
-	for _, hidden := range []string{"chat 1", "backend:", "ready ·"} {
+	for _, hidden := range []string{"chat 1", "backend:"} {
 		if strings.Contains(plain, hidden) {
 			t.Errorf("landing view shows chat-layout content %q", hidden)
 		}
@@ -553,8 +553,8 @@ func TestLandingViewShowsVersionAtBottomRight(t *testing.T) {
 // stamped at the bottom-left corner of the landing screen: the row
 // cornerBottomPadding rows above the view's bottom begins with the label, inset
 // from the screen's left edge by cornerPadding, and the view still fills
-// exactly the window. The label belongs to the landing screen alone — it is
-// gone once the chat layout takes over.
+// exactly the window. The chat layout carries the same label as the footer's
+// idle status (see TestChatFlowHeadless).
 func TestLandingViewShowsWorkspaceAtBottomLeft(t *testing.T) {
 	label := workspaceLabel()
 	if label == "" {
@@ -580,15 +580,6 @@ func TestLandingViewShowsWorkspaceAtBottomLeft(t *testing.T) {
 	// not sit flush against the screen's bottom edge.
 	if last := lines[len(lines)-1]; strings.Contains(last, label) {
 		t.Errorf("workspace stamp sits on the bottom row = %q, want %d blank rows beneath it", last, cornerBottomPadding)
-	}
-
-	// The label is landing-screen only: submitting the first prompt hands the
-	// screen to the chat layout, which does not show it.
-	m = typeRunes(m, "hello")
-	m, cmd := upd(m, tea.KeyMsg{Type: tea.KeyEnter})
-	m = pump(t, m, cmd)
-	if plain := ansiEscape.ReplaceAllString(m.View(), ""); strings.Contains(plain, label) {
-		t.Error("chat layout shows the workspace label")
 	}
 }
 

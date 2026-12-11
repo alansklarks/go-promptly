@@ -355,8 +355,9 @@ func (m Model) renderStatus() string {
 	case s.errText != "":
 		return styleError.Render("error: " + s.errText)
 	default:
-		return styleMuted.Render(fmt.Sprintf(
-			"ready · %d messages in history", s.convo.Len()))
+		// The idle status is the workspace label — the same cwd:branch stamp
+		// as the landing screen's bottom-left corner (see landing.go).
+		return styleMuted.Render(workspaceLabel())
 	}
 }
 
