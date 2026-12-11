@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"os/exec"
 	"strings"
 	"testing"
 
@@ -494,8 +495,8 @@ func TestLandingViewPaletteWorks(t *testing.T) {
 
 // TestLandingViewShowsVersionAtBottomRight verifies the application version is
 // stamped at the bottom-right corner of the landing screen: the row
-// versionBottomPadding rows above the view's bottom ends with the stamp, inset
-// from the screen's right edge by versionPadding, and the view still fills
+// cornerBottomPadding rows above the view's bottom ends with the stamp, inset
+// from the screen's right edge by cornerPadding, and the view still fills
 // exactly the window. The stamp belongs to the landing screen alone — it is gone
 // once the chat layout takes over.
 func TestLandingViewShowsVersionAtBottomRight(t *testing.T) {
@@ -506,19 +507,19 @@ func TestLandingViewShowsVersionAtBottomRight(t *testing.T) {
 	if len(lines) != m.height {
 		t.Fatalf("landing view has %d rows, want the window height %d", len(lines), m.height)
 	}
-	stampRow := lines[len(lines)-1-versionBottomPadding]
+	stampRow := lines[len(lines)-1-cornerBottomPadding]
 	if got := lipgloss.Width(stampRow); got != m.width {
 		t.Errorf("version row width = %d, want the screen width %d", got, m.width)
 	}
-	// The stamp ends versionPadding cells short of the screen's right edge, so
+	// The stamp ends cornerPadding cells short of the screen's right edge, so
 	// the plain stamp row ends with the stamp followed by that many blank cells.
-	if want := "v" + version + strings.Repeat(" ", versionPadding); !strings.HasSuffix(stampRow, want) {
+	if want := "v" + version + strings.Repeat(" ", cornerPadding); !strings.HasSuffix(stampRow, want) {
 		t.Errorf("landing view's version row = %q, want it to end with %q", stampRow, want)
 	}
 	// The bottom padding keeps the stamp off the view's last row: the stamp must
 	// not sit flush against the screen's bottom edge.
 	if last := lines[len(lines)-1]; strings.Contains(last, "v"+version) {
-		t.Errorf("version stamp sits on the bottom row = %q, want %d blank rows beneath it", last, versionBottomPadding)
+		t.Errorf("version stamp sits on the bottom row = %q, want %d blank rows beneath it", last, cornerBottomPadding)
 	}
 
 	// The stamp's cells carry the app background, not the terminal's default:
@@ -532,7 +533,7 @@ func TestLandingViewShowsVersionAtBottomRight(t *testing.T) {
 		if bg == "" {
 			t.Fatal("ANSI256 profile produced no background sequence")
 		}
-		if !strings.Contains(styleVersion.Render("v"+version), strings.TrimPrefix(bg, "\x1b[")) {
+		if !strings.Contains(styleCornerStamp.Render("v"+version), strings.TrimPrefix(bg, "\x1b[")) {
 			t.Error("version stamp does not paint the app background")
 		}
 	})
@@ -544,6 +545,107 @@ func TestLandingViewShowsVersionAtBottomRight(t *testing.T) {
 	m = pump(t, m, cmd)
 	if plain := ansiEscape.ReplaceAllString(m.View(), ""); strings.Contains(plain, "v"+version) {
 		t.Error("chat layout shows the version stamp")
+	}
+}
+
+// TestLandingViewShowsWorkspaceAtBottomLeft verifies the workspace label (the
+// current working directory and, inside a git repository, its branch) is
+// stamped at the bottom-left corner of the landing screen: the row
+// cornerBottomPadding rows above the view's bottom begins with the label, inset
+// from the screen's left edge by cornerPadding, and the view still fills
+// exactly the window. The label belongs to the landing screen alone — it is
+// gone once the chat layout takes over.
+func TestLandingViewShowsWorkspaceAtBottomLeft(t *testing.T) {
+	label := workspaceLabel()
+	if label == "" {
+		t.Skip("no workspace label: the working directory is unavailable")
+	}
+	m := newTestModel()
+	plain := ansiEscape.ReplaceAllString(m.View(), "")
+	lines := strings.Split(plain, "\n")
+
+	if len(lines) != m.height {
+		t.Fatalf("landing view has %d rows, want the window height %d", len(lines), m.height)
+	}
+	stampRow := lines[len(lines)-1-cornerBottomPadding]
+	if got := lipgloss.Width(stampRow); got != m.width {
+		t.Errorf("workspace row width = %d, want the screen width %d", got, m.width)
+	}
+	// The label begins cornerPadding cells past the screen's left edge, so the
+	// plain stamp row begins with that many blank cells followed by the label.
+	if want := strings.Repeat(" ", cornerPadding) + label; !strings.HasPrefix(stampRow, want) {
+		t.Errorf("landing view's workspace row = %q, want it to begin with %q", stampRow, want)
+	}
+	// The bottom padding keeps the stamp off the view's last row: the stamp must
+	// not sit flush against the screen's bottom edge.
+	if last := lines[len(lines)-1]; strings.Contains(last, label) {
+		t.Errorf("workspace stamp sits on the bottom row = %q, want %d blank rows beneath it", last, cornerBottomPadding)
+	}
+
+	// The label is landing-screen only: submitting the first prompt hands the
+	// screen to the chat layout, which does not show it.
+	m = typeRunes(m, "hello")
+	m, cmd := upd(m, tea.KeyMsg{Type: tea.KeyEnter})
+	m = pump(t, m, cmd)
+	if plain := ansiEscape.ReplaceAllString(m.View(), ""); strings.Contains(plain, label) {
+		t.Error("chat layout shows the workspace label")
+	}
+}
+
+// TestAbbreviateHome verifies the home-directory abbreviation: a leading
+// home-directory prefix becomes ~, the home directory itself becomes ~, and
+// paths outside the home directory (even ones sharing its prefix) are left
+// untouched.
+func TestAbbreviateHome(t *testing.T) {
+	t.Setenv("HOME", "/home/test")
+	for _, tc := range []struct{ in, want string }{
+		{"/home/test/dev/app", "~/dev/app"},
+		{"/home/test", "~"},
+		{"/home/testing/app", "/home/testing/app"},
+		{"/var/tmp", "/var/tmp"},
+	} {
+		if got := abbreviateHome(tc.in); got != tc.want {
+			t.Errorf("abbreviateHome(%q) = %q, want %q", tc.in, got, tc.want)
+		}
+	}
+}
+
+// TestWorkspaceLabelFor verifies the workspace label's format: outside a git
+// repository the label is the bare (abbreviated) directory path; inside one it
+// carries ":<branch>". A detached HEAD has no branch, so the label falls back
+// to the bare path.
+func TestWorkspaceLabelFor(t *testing.T) {
+	t.Setenv("HOME", "/home/test")
+
+	// Outside a git repository: the bare abbreviated path.
+	plain := "/home/test/dev/app"
+	if got, want := workspaceLabelFor(plain), "~/dev/app"; got != want {
+		t.Errorf("workspaceLabelFor(%q) = %q, want %q", plain, got, want)
+	}
+
+	// Inside a git repository: the path plus ":branch". The branch is named
+	// even before the repository's first commit.
+	dir := t.TempDir()
+	gitRun(t, dir, "init", "-q", "-b", "feature-x", ".")
+	if got, want := workspaceLabelFor(dir), abbreviateHome(dir)+":feature-x"; got != want {
+		t.Errorf("workspaceLabelFor(%q) = %q, want %q", dir, got, want)
+	}
+
+	// A detached HEAD has no branch: the label falls back to the bare path.
+	gitRun(t, dir, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "x")
+	gitRun(t, dir, "checkout", "-q", "--detach")
+	if got, want := workspaceLabelFor(dir), abbreviateHome(dir); got != want {
+		t.Errorf("workspaceLabelFor(%q) with detached HEAD = %q, want %q", dir, got, want)
+	}
+}
+
+// gitRun runs a git command in dir, failing the test if it exits non-zero.
+func gitRun(t *testing.T, dir string, args ...string) {
+	t.Helper()
+	cmd := exec.Command("git", args...)
+	cmd.Dir = dir
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("git %s: %v\n%s", strings.Join(args, " "), err, out)
 	}
 }
 

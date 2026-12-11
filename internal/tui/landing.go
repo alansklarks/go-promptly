@@ -1,7 +1,13 @@
 package tui
 
 import (
+	"context"
+	"os"
+	"os/exec"
+	"path/filepath"
 	"strings"
+	"sync"
+	"time"
 
 	"github.com/charmbracelet/lipgloss"
 )
@@ -10,16 +16,79 @@ import (
 // corner of the landing screen (see overlayVersion).
 const version = "1.0.0"
 
-// versionPadding is the horizontal padding between the version stamp and the
-// screen's right edge on the landing view: the stamp ends versionPadding cells
-// short of the edge so it does not sit flush against it.
-const versionPadding = 3
+// cornerPadding is the horizontal padding between a corner stamp and the
+// screen's edge on the landing view: the workspace stamp (bottom-left) starts
+// cornerPadding cells past the left edge and the version stamp (bottom-right)
+// ends cornerPadding cells short of the right edge, so neither sits flush
+// against the screen.
+const cornerPadding = 3
 
-// versionBottomPadding is the vertical padding between the version stamp and the
-// screen's bottom edge on the landing view: the stamp sits on the row
-// versionBottomPadding rows above the view's last row, so it does not sit flush
+// cornerBottomPadding is the vertical padding between the corner stamps and the
+// screen's bottom edge on the landing view: both sit on the row
+// cornerBottomPadding rows above the view's last row, so they do not sit flush
 // against the bottom edge.
-const versionBottomPadding = 1
+const cornerBottomPadding = 1
+
+// workspaceLabel is the landing view's bottom-left corner stamp (see
+// overlayWorkspace): the current working directory with the home directory
+// abbreviated to ~, plus ":<branch>" when the directory is inside a git
+// repository — e.g. "~/dev/myapp:main". It is computed once: the working
+// directory cannot change while the app runs.
+var workspaceLabel = sync.OnceValue(computeWorkspaceLabel)
+
+// computeWorkspaceLabel returns the workspace label for the current working
+// directory; see workspaceLabel.
+func computeWorkspaceLabel() string {
+	dir, err := os.Getwd()
+	if err != nil {
+		return ""
+	}
+	return workspaceLabelFor(dir)
+}
+
+// workspaceLabelFor returns the workspace label for dir: the directory with a
+// leading home-directory prefix abbreviated to ~, plus ":<branch>" when dir is
+// inside a git repository. The branch is empty outside a repository (or when
+// git is unavailable), leaving the bare directory.
+func workspaceLabelFor(dir string) string {
+	label := abbreviateHome(dir)
+	if branch := gitBranch(dir); branch != "" {
+		label += ":" + branch
+	}
+	return label
+}
+
+// abbreviateHome replaces a leading home-directory prefix of dir with ~:
+// "/home/dev/dev/go-promptly" becomes "~/dev/go-promptly", and the home
+// directory itself becomes "~". Paths outside the home directory are returned
+// unchanged.
+func abbreviateHome(dir string) string {
+	home, err := os.UserHomeDir()
+	if err != nil || home == "" {
+		return dir
+	}
+	if dir == home {
+		return "~"
+	}
+	if rest, ok := strings.CutPrefix(dir, home+string(filepath.Separator)); ok {
+		return "~" + string(filepath.Separator) + rest
+	}
+	return dir
+}
+
+// gitBranch returns the branch checked out at dir, or "" when dir is not
+// inside a git repository or git is unavailable. It runs "git branch
+// --show-current", which names the branch even before the repository's first
+// commit and is empty on a detached HEAD.
+func gitBranch(dir string) string {
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	out, err := exec.CommandContext(ctx, "git", "-C", dir, "branch", "--show-current").Output()
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSpace(string(out))
+}
 
 // landingTextareaWidth is the desired width of the composer textarea on the
 // landing view. The composer is drawn at this width on terminals wide enough to
@@ -76,7 +145,8 @@ func (m Model) landingContentHeight() int {
 
 // renderLanding draws the landing view: the two-colour banner, the composer,
 // and the key-hint legend, the whole block centred on the screen, with the
-// application version stamped at the screen's bottom-right corner (see
+// workspace label stamped at the screen's bottom-left corner (see
+// overlayWorkspace) and the application version at the bottom-right (see
 // overlayVersion). Each tab shows its landing view until its own first prompt is
 // submitted; with more than one tab open, View keeps the tab strip visible above
 // it.
@@ -144,30 +214,59 @@ func (m Model) renderLanding() string {
 	for range bottom {
 		padded = append(padded, blank)
 	}
-	// The version stamp goes at the screen's bottom-right corner — versionPadding
-	// cells short of the right edge, versionBottomPadding rows above the bottom
-	// edge (see overlayVersion) — after the background is painted, so its inset
-	// holds whatever the centred block's height.
-	return overlayVersion(paintBackground(strings.Join(padded, "\n"), colorBg), m.width)
+	// The corner stamps go at the screen's bottom corners — the workspace label
+	// bottom-left, the version bottom-right — each inset cornerPadding cells
+	// from its edge and cornerBottomPadding rows above the bottom edge (see
+	// overlayWorkspace, overlayVersion) — after the background is painted, so
+	// their insets hold whatever the centred block's height.
+	view := paintBackground(strings.Join(padded, "\n"), colorBg)
+	view = overlayWorkspace(view, m.width)
+	return overlayVersion(view, m.width)
+}
+
+// overlayWorkspace stamps the workspace label (the current working directory
+// and, inside a git repository, its branch — see workspaceLabel) at the
+// bottom-left corner of the view, mirroring overlayVersion at the bottom-right:
+// the left end of the row cornerBottomPadding rows above the view's last row,
+// inset from the screen's left edge by cornerPadding. Only the cells the stamp
+// occupies are replaced (see spliceLine), so the view's height — and every
+// row's position — is unchanged. On terminals too narrow to hold the stamp and
+// its padding the view is returned untouched.
+func overlayWorkspace(view string, width int) string {
+	label := workspaceLabel()
+	if label == "" {
+		return view
+	}
+	stamp := styleCornerStamp.Render(label)
+	w := lipgloss.Width(stamp)
+	if width <= w+cornerPadding {
+		return view
+	}
+	lines := strings.Split(view, "\n")
+	// The stamp sits cornerBottomPadding rows above the bottom edge; on views
+	// too short to spare that many rows it falls on the first row.
+	row := max(0, len(lines)-1-cornerBottomPadding)
+	lines[row] = spliceLine(lines[row], cornerPadding, w, stamp)
+	return strings.Join(lines, "\n")
 }
 
 // overlayVersion stamps the application version ("v"+version) at the bottom-right
-// corner of the view: the right end of the row versionBottomPadding rows above
-// the view's last row, inset from the screen edge by versionPadding. Only the
+// corner of the view: the right end of the row cornerBottomPadding rows above
+// the view's last row, inset from the screen edge by cornerPadding. Only the
 // cells the stamp occupies are replaced (see spliceLine), so the view's height —
 // and every row's position — is unchanged. On terminals too narrow to hold the
 // stamp and its padding the view is returned untouched.
 func overlayVersion(view string, width int) string {
-	stamp := styleVersion.Render("v" + version)
+	stamp := styleCornerStamp.Render("v" + version)
 	w := lipgloss.Width(stamp)
-	if width <= w+versionPadding {
+	if width <= w+cornerPadding {
 		return view
 	}
 	lines := strings.Split(view, "\n")
-	// The stamp sits versionBottomPadding rows above the bottom edge; on views
+	// The stamp sits cornerBottomPadding rows above the bottom edge; on views
 	// too short to spare that many rows it falls on the first row.
-	row := max(0, len(lines)-1-versionBottomPadding)
-	lines[row] = spliceLine(lines[row], width-w-versionPadding, w, stamp)
+	row := max(0, len(lines)-1-cornerBottomPadding)
+	lines[row] = spliceLine(lines[row], width-w-cornerPadding, w, stamp)
 	return strings.Join(lines, "\n")
 }
 
