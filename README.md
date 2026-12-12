@@ -5,9 +5,13 @@ OpenAI-compatible backend, renders tool calls, and keeps the full
 conversation history.
 
 <p align="center">
+  <img src="screenshots/landing.png" width="30%" alt="Landing screen with the go-promptly banner" />
   <img src="screenshots/main-chat.png" width="30%" alt="Main chat" />
   <img src="screenshots/slash-command-menu.png" width="30%" alt="Slash-command menu opened from the composer with /" />
+</p>
+<p align="center">
   <img src="screenshots/command-palette.png" width="30%" alt="Command palette opened with ctrl+p" />
+  <img src="screenshots/shift-tab-accent.png" width="30%" alt="Chat after shift+tab switches the agent accent colour (green)" />
 </p>
 
 ## Layout
@@ -20,6 +24,8 @@ internal/llm/           streaming clients
   openai.go             OpenAI-compatible SSE client (for the FastAPI backend)
   mock.go               canned-response client for offline development
 internal/tui/           Bubble Tea UI (model, keys, view, styles)
+scripts/
+  gen_screenshots.py    regenerate the README screenshots (python3, Pillow)
 ```
 
 ## Run
@@ -94,3 +100,19 @@ go test ./...
 
 The TUI package is tested headlessly by driving `Model.Update` with
 synthetic tea messages (see `internal/tui/model_test.go`).
+
+## Screenshots
+
+The screenshots above are generated, not hand-drawn:
+
+```sh
+python3 scripts/gen_screenshots.py                   # regenerate all
+python3 scripts/gen_screenshots.py landing main-chat # regenerate some
+```
+
+The script builds the app, drives it under a PTY (mock backend, 120x41
+terminal), emulates the ANSI screen into a character grid and renders the
+grid to PNGs with Pillow (DejaVu Sans Mono 24 px, xterm-256 palette,
+1720x1229). It waits for the screen to go quiet before each capture, so
+the shots are deterministic. Requirements: python3 + Pillow, the DejaVu
+fonts and the go toolchain (or pass `--app` to use a prebuilt binary).

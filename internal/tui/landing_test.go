@@ -151,7 +151,8 @@ func TestLandingComposerMatchesChatComposerStyle(t *testing.T) {
 
 // TestLandingComposerPlaceholder verifies the landing view's composer carries
 // the placeholder hint while it is empty, and that the hint is landing-only:
-// the chat composer shows no placeholder, and typing over the hint replaces it.
+// the chat composer shows no placeholder, typing over the hint replaces it, and
+// erasing the text completely returns the hint.
 func TestLandingComposerPlaceholder(t *testing.T) {
 	m := newTestModel()
 	// The landing composer shows the hint while empty.
@@ -166,6 +167,22 @@ func TestLandingComposerPlaceholder(t *testing.T) {
 	plain = ansiEscape.ReplaceAllString(m.renderComposer(m.landingComposerBandWidth()), "")
 	if strings.Contains(plain, landingComposerPlaceholder) {
 		t.Error("landing composer still shows the placeholder after typing")
+	}
+
+	// Erasing the text completely returns the hint: the placeholder tracks
+	// the composer's emptiness, so it reappears once the value is empty
+	// again — in the composer band and in the full landing view.
+	m, _ = upd(m, tea.KeyMsg{Type: tea.KeyBackspace})
+	if got := m.input.Value(); got != "" {
+		t.Fatalf("composer value after erase = %q, want empty", got)
+	}
+	plain = ansiEscape.ReplaceAllString(m.renderComposer(m.landingComposerBandWidth()), "")
+	if !strings.Contains(plain, landingComposerPlaceholder) {
+		t.Error("landing composer is missing the placeholder after erasing the text")
+	}
+	plain = ansiEscape.ReplaceAllString(m.View(), "")
+	if !strings.Contains(plain, landingComposerPlaceholder) {
+		t.Error("landing view is missing the placeholder after erasing the text")
 	}
 
 	// The hint is landing-only: the chat composer carries no placeholder.
